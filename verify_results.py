@@ -52,7 +52,16 @@ for i in range(n):
         lim=maxRamp[i] if np.isnan(ramp[i,y-1]) else min(maxRamp[i],ramp[i,y-1])
         v=max(v,p[i]*Z[y*yl-1,i]-lim)
 rep('C8 build-rate limits',v,1e-3,'MW')
-rep('C6 land a*K2<=cap', (a*K[:,1]).max()-area,1e-6,'km2')
+if 'landAlphaYear' in R['P']:     # CODE_VERSION 5: vintage-based land intensity
+    la=G('P/landAlphaYear').ravel(); lleg=F('P/landAlphaLegacy')
+    land=[]
+    for k in range(nY+1):                       # level held in year k+1 (last = end of 2050)
+        yLev=min(k,nY-1)
+        v_built=[v for v in range(1,nY) if v*yl <= (k*yl if k>0 else 1)]
+        land.append(lleg*leg[1,yLev] + sum(la[v]*p[1]*Z[v*yl-1,1] for v in v_built))
+    rep('C6 land (vintage-based) <= cap', max(land)-area,1e-6,'km2')
+else:
+    rep('C6 land a*K2<=cap', (a*K[:,1]).max()-area,1e-6,'km2')
 # C13 reserve
 v=-1e9
 for y in range(nY):

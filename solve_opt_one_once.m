@@ -15,7 +15,8 @@ function RES = solve_opt_one_once(maxCost, maxAreaSolar, maxRamp, betaBattReserv
     c             = P.c;
     lifeTime      = P.lifeTime;  
     p             = P.p;
-    areaPerSolar  = P.areaPerSolar;
+    landAlpha     = P.landAlphaYear;     % km2/MW for PV entering service in each model year (CODE_VERSION 5)
+    landAlphaLeg  = P.landAlphaLegacy;   % km2/MW for the existing (legacy) PV
     EmissionsFactor = P.EmissionsFactor;
     cap = P.Capex;
     op = P.Opex;
@@ -212,15 +213,25 @@ function RES = solve_opt_one_once(maxCost, maxAreaSolar, maxRamp, betaBattReserv
         end
     end
 
-    % (C6) Solar land use: areaPerSolar * K_solar(t) <= maxAreaSolar
-    % K changes only at year-end hours, so one row per capacity level is enough:
-    % t = 1 (first-year level) and t = 8760*y (level held during year y+1).
+    % (C6) Solar land use by vintage (CODE_VERSION 5):
+    %   alphaLegacy*legacyPV(year) + sum over vintages v alive at t of alpha(v+1)*p*Z(2,t_v) <= maxAreaSolar
+    % A vintage built at the year-end hour t_v = 8760*v enters service in year v+1 and
+    % keeps the land intensity of that year (sheet 'area') for its whole life.
+    % Capacity changes only at year-end hours, so one row per capacity level is enough:
+    % t = 1 (level of the first year) and t = 8760*y (level held during year y+1).
     tLand    = [1, yearLen:yearLen:T];
     landRows = zeros(numel(tLand), 1);
     for kL = 1:numel(tLand)
+        tL = tLand(kL);
+        if tL == 1, yLev = 1; else, yLev = min(tL / yearLen + 1, nYears); end   % year whose level holds at tL
         row = row + 1;
-        addCoef(row, idxK(2,tLand(kL)), areaPerSolar);
-        rhs(row,1)   = maxAreaSolar;
+        for v = 1:nYears-1
+            tv = v * yearLen;
+            if tv <= tL && (~retireOn || tv + lifeTime(2) * yearLen > tL)       % vintage built and still in service
+                addCoef(row, idxZ(2,tv), landAlpha(v+1) * p(2));
+            end
+        end
+        rhs(row,1)   = maxAreaSolar - landAlphaLeg * legacyYear(2, yLev);
         sense(row,1) = '<';
         landRows(kL) = row;
     end
@@ -630,7 +641,7 @@ function RES = solve_opt_one_once(maxCost, maxAreaSolar, maxRamp, betaBattReserv
         end
     end
     % first year in which the land cap is full (level held during that year)
-    landLevel   = areaPerSolar * result.x(idxK(2, tLand));   % per row in tLand
+    landLevel   = model.A(landRows, :) * result.x + (maxAreaSolar - model.rhs(landRows));   % km2 in use, per row in tLand
     fullIdx     = find(landLevel >= maxAreaSolar - 1e-3, 1, 'first');
     LandFullYear = NaN;
     if ~isempty(fullIdx)
@@ -715,8 +726,7 @@ function RES = solve_opt_one_once(maxCost, maxAreaSolar, maxRamp, betaBattReserv
     remainingCost = maxCost - totalCost_usage_build;
 
     % Solar land use
-    solarArea     = areaPerSolar * K(2,:);
-    maxSolarUsed  = max(solarArea);
+    maxSolarUsed  = max(landLevel);              % km2, vintage-based (CODE_VERSION 5)
     remainingArea = maxAreaSolar - maxSolarUsed;
 
     % Emissions total
@@ -813,7 +823,7 @@ function RES = solve_opt_one_once(maxCost, maxAreaSolar, maxRamp, betaBattReserv
         end
         
         % Solar land usage (km^2)
-        areaYear(y) = max(K(2, rng)) * areaPerSolar;
+        areaYear(y) = max(landLevel(y), landLevel(min(y+1, numel(landLevel))));   % km2 (vintage-based)
         
         % Discounted energy generation for this year (used in LCOE denominator)
         elecYear_PV(y) = sum(genYear(:,y)) * df;

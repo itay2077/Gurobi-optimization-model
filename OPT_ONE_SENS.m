@@ -27,6 +27,9 @@
 %   (5) Shadow prices saved: land (per year) and budget
 %   (6) Paths taken only from machine_paths.m; build-rate schedule +50%
 %   (7) Solver moved to solve_opt_one_once.m (so run_model_tests.m can call it)
+%  CODE_VERSION 5: (10) solar land intensity varies by year (Excel sheet 'area', column F,
+%       dunam/MW). Each PV vintage keeps the intensity of the year it enters service;
+%       existing PV uses the 2020 value. Land constraint C6 is written on the builds Z.
 %  CODE_VERSION 4: (8) tie-breaking cost term EPS_COST_TIEBREAK in the emissions
 %       objective (see BASIC CONFIG); budget shadow price corrected for it
 %   (9) Budget feasibility pre-check (SKIP_INFEASIBLE_BUDGETS): before an emissions
@@ -46,10 +49,10 @@ addpath(MP.gurobiPath);
 scriptName = 'OPT_ONE_SENS';
 
 % Scenario lists (edit as needed)
-solarRampList = [150];   % x100 MW/yr = 15 GW/yr; non-binding cap, RAMP_SCHEDULE is the real limit
-battRampList  = [150];
-areaList   = [400 500 600 700 800 900 1000];                  % km2; ~905 km2 = max solar the build-rate schedule allows, 1000 = land not binding
-budgetList = [382.5 385 387.5 390 392.5 395 400 410 425 440] * 1e9;   % NIS. Dense where emissions fall steeply.
+solarRampList = [200];   % x100 MW/yr = 15 GW/yr; non-binding cap, RAMP_SCHEDULE is the real limit
+battRampList  = [200];
+areaList   = [1000];                  % km2; ~905 km2 = max solar the build-rate schedule allows, 1000 = land not binding
+budgetList = [523] * 1e9;   % NIS. Dense where emissions fall steeply.
 % Cost-min (run A, v3): 391.1 (400 km2), 387.0 (500), 384.1 (600), 382.7 (700), 382.5 (800-1000) bn NIS.
 % Reference scenario (separate run): areaList = [100], budgetList = 440e9 (cost-min at 100 km2 = 436.6 bn).
 % Budgets below a cap's cost-min are INFEASIBLE by design and are kept (they are results too).
@@ -68,8 +71,8 @@ end
 % 2025 record additions (~1.3-1.4 GW), 2030 target 16 GW RE, 2035 plan 26 GW RE,
 % storage >9 GW by 2030 (Electricity Authority), 250-320 W/capita/yr (NL 2023, UAE 2023).
 % Values are linearly interpolated between the anchor years; 2023-2024 take the 2025 value.
-RAMP_SCHEDULE.solar = [2025 2.25; 2030 3.00; 2035 3.75; 2040 5.25; 2050 6.75];
-RAMP_SCHEDULE.batt  = [2025 1.50; 2030 3.00; 2035 3.00; 2040 3.75; 2050 4.50];
+RAMP_SCHEDULE.solar = [2025 2.25; 2030 3; 2035 3.75; 2040 5.25; 2050 6.75];
+RAMP_SCHEDULE.batt  = [2025 1.5; 2030 3; 2035 3; 2040 3.75; 2050 4.5];
 
 % ---- demand path (applied to the hourly profile read from the Excel) ----
 % 'excel'         : the Excel column J as is. BASE CASE - the Excel holds the Noga 2022 path
@@ -127,8 +130,8 @@ if strcmp(OBJECTIVE, 'cost')
     budgetList = 1e13;      % effectively unconstrained (one run per land cap)
 end
 % ---- run registry ----
-CODE_VERSION    = 4;   % bump ONLY when a code/data change alters the results (4 = tie-breaking cost term)
-RUN_TAG         = '';  % optional short tag added to the run folder name
+CODE_VERSION    = 5;   % bump ONLY when a code/data change alters the results (5 = vintage-based solar land intensity)
+RUN_TAG         = 'min 1000 Area';  % optional short tag added to the run folder name
 RUN_DESCRIPTION = '';  % one sentence: what this run is for
 TEST_CELLS      = [];  % moved here from BUILD SCENARIOS
 
@@ -359,6 +362,12 @@ capMatrix = table2array(cap(:, 2:end));
 opMatrix = table2array(op(:, 2:end));
 varMatrix = table2array(var(:, 2:end));
 
+% ---- solar land intensity by year (sheet 'area'; column G = 0.3 x ground PV + 0.7 x dual-use PV, dunam/MW) ----
+arA = readmatrix(xlsFile, 'Sheet', 'area', 'Range', 'A2:G60');
+arA = arA(~isnan(arA(:,1)), :);
+landYears      = arA(:,1);
+landDunamPerMW = arA(:,7);
+
 getCapexValue = @(sourceIdx, targetYear) capMatrix(years == targetYear, sourceIdx);
 getOpexValue = @(sourceIdx, targetYear) opMatrix(years == targetYear, sourceIdx);
 getVarValue = @(sourceIdx, targetYear) varMatrix(years == targetYear, sourceIdx);
@@ -434,7 +443,19 @@ for i = 1:P_common.n_sources
 end
 disp('Legacy capacity [GW] in 2023, 2029, 2030, 2039, 2040, 2043, 2050 (rows: Nuc, Solar, Gas, Coal, Batt):');
 disp(round(P_common.legacyYear(:, [2023 2029 2030 2039 2040 2043 2050] - startYr + 1) / 1e3, 2));
-P_common.areaPerSolar = 0.0075;                       % km^2 / MW solar
+% ---- solar land intensity [km2/MW] (CODE_VERSION 5) ----
+% landAlphaYear(y): PV entering service in model year y (1 dunam = 0.001 km2).
+% landAlphaLegacy : existing PV, assumed installed around LAND_LEGACY_YEAR.
+LAND_LEGACY_YEAR = 2020;
+yrsLand = startYr:(startYr + nYears - 1);
+[okLand, iLand] = ismember(yrsLand, landYears);
+assert(all(okLand), 'Sheet ''area'' must cover %d-%d', yrsLand(1), yrsLand(end));
+iLeg = find(landYears == LAND_LEGACY_YEAR, 1);
+assert(~isempty(iLeg), 'Sheet ''area'' has no row for %d', LAND_LEGACY_YEAR);
+P_common.landAlphaYear   = landDunamPerMW(iLand)' / 1000;
+P_common.landAlphaLegacy = landDunamPerMW(iLeg) / 1000;
+fprintf('Solar land intensity [dunam/MW]: legacy (%d) %.3f | 2024 %.3f | 2030 %.3f | 2031 %.3f | 2050 %.3f\n', ...
+    LAND_LEGACY_YEAR, 1000*P_common.landAlphaLegacy, 1000*P_common.landAlphaYear([2 8 9 end]));
 
 
 P_common.Capex = capMatrix;
@@ -675,7 +696,7 @@ for k = 1:nAll
         fprintf('  maxRamp      : [%.1f %.1f %.1f %.1f %.1f] MW per period\n', ...
             maxRamp(1), maxRamp(2), maxRamp(3), maxRamp(4), maxRamp(5));
 
-        % Solve single scenario
+        %  single scenario
         RES = solve_opt_one_once(maxCost, maxAreaSolar, maxRamp, Sc(k).betaBattReserve, P_common);
         
         % If solver returned no solution vector - treat as failed run (no results saved)

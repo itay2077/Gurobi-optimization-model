@@ -8,16 +8,17 @@ function results = run_model_tests(level)
 %
 %   The test reads the settings and inputs by executing the script's own
 %   sections (BASIC CONFIG, ONE TIME INPUTS ... MODEL PARAMETERS) - so it
-%   checks exactly what OPT_ONE_SENS.m will use. Put this file, OPT_ONE_SENS.m,
-%   solve_opt_one_once.m and machine_paths.m in the same folder.
+%   checks exactly what OPT_ONE_SENS.m will use. This file lives in tests\;
+%   OPT_ONE_SENS.m is read from the project root (one folder up).
 %
 %   Output: a table with one row per test: Level, Test, Status (PASS/WARN/FAIL), Details.
 
     if nargin < 1, level = 1; end
     t0 = tic;
     R = cell(0, 4);                                   % {level, name, status, details}
-    here = fileparts(mfilename('fullpath'));
-    addpath(here);                                    % machine_paths.m / solve_opt_one_once.m must be found from any folder
+    here = fileparts(fileparts(mfilename('fullpath')));   % project root (this file is in tests\)
+    addpath(here);
+    setup_paths();                                    % machine_paths.m / solve_opt_one_once.m must be found from any folder
     scriptFile = fullfile(here, 'OPT_ONE_SENS.m');
 
     fprintf('\n===== run_model_tests (level %d) =====\n', level);

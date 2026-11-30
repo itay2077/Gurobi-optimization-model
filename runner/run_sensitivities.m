@@ -26,8 +26,9 @@ function run_sensitivities(which, mode)
     if nargin < 2 || isempty(mode),  mode  = 'run';  end
     dry = strcmpi(mode, 'dry');
 
-    codeDir = fileparts(mfilename('fullpath'));
+    codeDir = fileparts(fileparts(mfilename('fullpath')));   % project root: OPT_ONE_SENS.m and run_overrides.m live there
     addpath(codeDir);
+    setup_paths();
     MP      = machine_paths();
     regRoot = fullfile(MP.runsRoot, 'OPT_ONE_SENS');
     logFile = fullfile(regRoot, 'sens_log.csv');

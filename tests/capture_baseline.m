@@ -19,6 +19,7 @@ function capture_baseline(outFile)
     here = fileparts(mfilename('fullpath'));
     root = fileparts(here);                       % project folder
     addpath(root);
+    setup_paths();
     if nargin < 1 || isempty(outFile)
         outFile = fullfile(here, 'baseline', 'baseline_v5.mat');
     end

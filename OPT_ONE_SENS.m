@@ -39,6 +39,7 @@
 %% ============================================================
 
 clear; clc;
+setup_paths();               % project folders (config, model, runner, registry, ...)
 t_batch = tic;
 
 %% ---------- BASIC CONFIG ----------

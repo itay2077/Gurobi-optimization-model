@@ -209,21 +209,21 @@ aside.detail ul { margin: 0 0 10px; padding-inline-start: 18px; }
     gas:      { L: 'model', k: 'fossil', x: 40,  y: 436, w: 180, h: 48, t: 'Gas', s: '0.486 t/MWh',
       f: 'build_lp.m · objective, C1, C2b', d: '<p>הייצור השעתי מגז, עד הקיבולת. מקדם פליטה 0.486 טון CO2e ל-MWh. גז נספר כקיבולת יציבה בעתודה.</p>', links: ['demand', 'uk', 'reserve', 'objective'] },
     coal:     { L: 'model', k: 'fossil', x: 40,  y: 492, w: 180, h: 48, t: 'Coal', s: '0.9 t/MWh · none after 2029',
-      f: 'build_lp.m', d: '<p>פחם: אין בנייה חדשה (תקרת הבנייה היא 0), והקיבולת הקיימת יוצאת ב-2030.</p>', links: ['demand', 'legacy'] },
-    nuclear:  { L: 'model', k: 'fossil', x: 40,  y: 548, w: 180, h: 48, t: 'Nuclear', s: 'must-run · C12b',
-      f: 'build_lp.m · C5, C12b', d: '<p>אופציונלי (<code>ENABLE_NUCLEAR</code>). כשמופעל, 3 GW נבנים בסוף 2042 ופועלים בעומס מלא בכל שעה (C12b).</p>', links: ['demand', 'build'] },
-    solar:    { L: 'model', k: 'solar', x: 40,  y: 620, w: 180, h: 56, t: 'Solar PV', s: 'cf(t) · K',
-      f: 'build_lp.m · C2', d: '<p>הייצור הסולארי האפשרי בכל שעה הוא מקדם הקיבולת של השעה כפול הקיבולת המותקנת. כל הייצור הזה חייב ללכת לאחד משלושה יעדים: רשת, סוללה או קיטום.</p>', links: ['solarsplit', 'inputs', 'uk'] },
+      f: 'build_lp.m', d: '<p>פחם: אין בנייה חדשה (תקרת הבנייה היא 0), והקיבולת הקיימת יוצאת ב-2030. מקדם פליטה 0.9 טון CO2e ל-MWh.</p>', links: ['demand', 'legacy', 'objective'] },
+    nuclear:  { L: 'model', k: 'fossil', x: 40,  y: 548, w: 180, h: 48, t: 'Nuclear', s: '0.012 t/MWh · must-run',
+      f: 'build_lp.m · C5, C12b', d: '<p>אופציונלי (<code>ENABLE_NUCLEAR</code>). כשמופעל, 3 GW נבנים בסוף 2042 ופועלים בעומס מלא בכל שעה (C12b). מקדם פליטה במחזור החיים: 0.012 טון CO2e ל-MWh.</p>', links: ['demand', 'build', 'objective'] },
+    solar:    { L: 'model', k: 'solar', x: 40,  y: 620, w: 180, h: 56, t: 'Solar PV', s: 'cf·K · EF by year',
+      f: 'build_lp.m · C2', d: '<p>הייצור הסולארי האפשרי בכל שעה הוא מקדם הקיבולת של השעה כפול הקיבולת המותקנת. כל הייצור הזה חייב ללכת לאחד משלושה יעדים: רשת, סוללה או קיטום.</p><p>פליטות: מקדם הפליטה של PV במחזור החיים משתנה לפי שנה (גיליון <code>PVEmissions</code>), והוא חל על כל הייצור: לרשת, לסוללה ולקיטום.</p>', links: ['solarsplit', 'inputs', 'uk', 'objective'] },
     solarsplit:{ L: 'model', k: 'solar', x: 270, y: 620, w: 200, h: 56, t: 'Split · C2', s: 'grid + ChB + Dump = cf·K',
       f: 'build_lp.m · C2', d: '<p>חלוקת הייצור הסולארי: לרשת, לטעינת הסוללה (ChB) או לקיטום (Dump). מקדם הפליטה של PV מחושב על כל הייצור, כולל קיטום.</p>', links: ['solar', 'battery', 'demand'] },
     demand:   { L: 'model', k: 'solar', x: 395, y: 440, w: 170, h: 70, t: 'Demand · C1', s: 'Σ U = D(t), every hour',
       f: 'build_lp.m · C1', d: '<p>בכל אחת מ-245,280 השעות (2023 עד 2050), סך הייצור לרשת (גז, פחם, גרעין, סולארי ופריקת סוללה) שווה לביקוש. מסלול הביקוש: נגה 2022, כ-78 TWh ב-2023.</p><p>זה המנוע של המודל. הביקוש מושך את הקיבולת למעלה דרך שני חיבורים: כל שעה דרך "Capacity limits output", ושעות השיא דרך העתודה.</p>', links: ['lp', 'inputs', 'params', 're', 'uk', 'reserve'] },
     battery:  { L: 'model', k: 'store', x: 760, y: 436, w: 170, h: 66, t: 'Battery E', s: '4 h · η 0.95 / 0.90',
-      f: 'build_lp.m · C9, C10, C11, C11b', d: '<p>מאזן האנרגיה בסוללה (C9 עד C11b): אגירה של 4 שעות, יעילות טעינה 0.95 ויעילות פריקה 0.90. הטעינה מגיעה מסולארי בלבד. ההספק והאנרגיה מוגבלים ב-K, ובעתודה מוכר רק חלק β מהקיבולת.</p>', links: ['solarsplit', 'demand', 'reserve', 'uk', 'params'] },
+      f: 'build_lp.m · C9, C10, C11, C11b', d: '<p>מאזן האנרגיה בסוללה (C9 עד C11b): אגירה של 4 שעות, יעילות טעינה 0.95 ויעילות פריקה 0.90. הטעינה מגיעה מסולארי בלבד. ההספק והאנרגיה מוגבלים ב-K, ובעתודה מוכר רק חלק β מהקיבולת.</p><p>פליטות: מקדם הפליטה של האגירה במחזור החיים משתנה לפי שנה (גיליון <code>StoargeEmission</code>), והוא חל על הפריקה.</p>', links: ['solarsplit', 'demand', 'reserve', 'uk', 'params', 'objective'] },
     re:       { L: 'model', k: 'limit', x: 600, y: 560, w: 140, h: 56, t: 'RE 2050 · C14', s: 'fossil ≤ (1−target)·D',
       f: 'build_lp.m · C14', d: '<p>יעד מתחדשות ב-2050. הייצור מגז ופחם בשנה הזו מוגבל ל-(1 − RE_TARGET_2050) מהביקוש. ערך 0 מבטל את האילוץ.</p>', links: ['lp', 'config', 'demand'] },
-    objective:{ L: 'model', k: 'limit', x: 280, y: 722, w: 400, h: 44, t: 'Objective: min Σ emissions(U) + ε·C(T)', s: '',
-      f: 'build_lp.m · objective', d: '<p>היעד הוא מינימום פליטות במחזור החיים, בטון CO2e, והפליטות נובעות מהייצור השעתי U. האיבר ε·C(T), עם ε = 0.01 טון למיליון ₪, בוחר את הפתרון הזול מבין הפתרונות עם אותן פליטות. כשהיעד הוא עלות, ממזערים את C(T).</p>', links: ['lp', 'solve', 'kpis', 'budget', 'config'] }
+    objective:{ L: 'model', k: 'limit', x: 280, y: 722, w: 400, h: 44, t: 'Objective: min Σ emissions(all) + ε·C(T)', s: '',
+      f: 'build_lp.m · objective', d: '<p>היעד הוא מינימום פליטות במחזור החיים, בטון CO2e, <b>מכל הטכנולוגיות</b> ובכל שעה:</p><ul><li>גז 0.486, פחם 0.9 וגרעין 0.012 טון ל-MWh, על הייצור שלהם</li><li>סולארי: מקדם לפי שנה (<code>PVEmissions</code>) על כל הייצור, כולל טעינה וקיטום</li><li>אגירה: מקדם לפי שנה (<code>StoargeEmission</code>) על הפריקה</li></ul><p> האיבר ε·C(T), עם ε = 0.01 טון למיליון ₪, בוחר את הפתרון הזול מבין הפתרונות עם אותן פליטות. כשהיעד הוא עלות, ממזערים את C(T).</p>', links: ['lp', 'solve', 'kpis', 'budget', 'config'] }
   };
 
   // ---- edges: [from, to, label?, route?]; raw edges: ['raw', pathD, label, lx, ly, anchor] ----
@@ -247,7 +247,7 @@ aside.detail ul { margin: 0 0 10px; padding-inline-start: 18px; }
       ['raw', 'M470,648 H845 V504', 'ChB', 650, 641, 'middle'],
       ['battery', 'demand', 'discharge'], ['re', 'demand'],
       // objective
-      ['raw', 'M480,700 V720', 'emissions of U', 488, 714, 'start']
+      ['raw', 'M480,700 V720', 'life-cycle emissions of every source', 488, 714, 'start']
     ]
   };
 

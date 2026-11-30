@@ -302,7 +302,7 @@ flowchart TB
         re -- "caps gas + coal" --> demand
     end
 
-    objective(["Objective: min life-cycle emissions of U + eps x C(T)"])
+    objective(["Objective: min life-cycle emissions of all sources + eps x C(T)"])
 
     capacity -- limits --> uk
     reserve -- forces firm K --> capacity
@@ -311,7 +311,7 @@ flowchart TB
     demand -- "must be met: needs K" --> uk
     demand -- peak demand --> reserve
     disp -- "var. cost, carbon" --> budget
-    disp -- emissions --> objective
+    disp -- "life-cycle emissions of every source" --> objective
     budget -. "eps x C(T)" .-> objective
 ```
 
@@ -371,26 +371,29 @@ path is Noga 2022, about 78 TWh in 2023. Demand drives the whole model: it pulls
 capacity up through the hourly capacity limits and, at peak hours, through the
 reserve margin.
 
-**Gas, coal and nuclear** produce up to their capacity. Emission factors are
-0.486 t/MWh for gas and 0.9 t/MWh for coal. Coal gets no new builds (its build cap is
-0). Nuclear is optional (`ENABLE_NUCLEAR`): when on, 3 GW are built at the end of
+**Gas, coal and nuclear** produce up to their capacity. Life-cycle emission factors
+are 0.486 t/MWh for gas, 0.9 t/MWh for coal and 0.012 t/MWh for nuclear. Coal gets no
+new builds (its build cap is 0). Nuclear is optional (`ENABLE_NUCLEAR`): when on, 3 GW are built at the end of
 2042 and run at full load every hour (C12b).
 
 **Solar PV** can produce, in each hour, the hour's capacity factor times the
 installed capacity. **Split (C2)** sends all of it to one of three uses: the grid,
-battery charging (ChB) or curtailment (Dump). The PV emission factor applies to all
-of it, curtailment included.
+battery charging (ChB) or curtailment (Dump). The PV life-cycle emission factor
+changes by year (sheet `PVEmissions`) and applies to all of it, curtailment included.
 
 **Battery E** is the battery energy balance (C9-C11b): 4 hours of storage, 0.95
 charging efficiency and 0.90 discharging efficiency. It charges from solar only.
+Its life-cycle emission factor changes by year (sheet `StoargeEmission`) and applies
+to the discharge.
 
 **RE 2050 (C14)** limits gas and coal generation in 2050 to (1 - `RE_TARGET_2050`)
 of demand. A value of 0 turns it off.
 
 #### Objective
 
-Minimise life-cycle emissions in tonnes CO2e; the emissions come from the hourly
-output U. The term eps x C(T), with eps = 0.01 t per million NIS, picks the cheapest
+Minimise total life-cycle emissions in tonnes CO2e, summed over **every technology**
+and every hour: gas, coal and nuclear on their generation, solar on all its output
+(grid, battery charging and curtailment), and storage on its discharge. The term eps x C(T), with eps = 0.01 t per million NIS, picks the cheapest
 solution among those with the same emissions. With `OBJECTIVE = 'cost'`, C(T)
 itself is minimised.
 

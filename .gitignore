@@ -26,6 +26,9 @@ txt.txt
 patch_save_duals.txt
 ~$*
 
+# local backup of removed code (also kept in git history)
+_backup_old_code/
+
 # local Claude Code settings
 .claude/settings.local.json
 

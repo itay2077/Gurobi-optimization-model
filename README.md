@@ -255,28 +255,41 @@ these files.
 
 ### Layer 2: what the model decides
 
+The LP makes two kinds of decisions: how much to build at the end of each year
+(investment), and which source produces in each hour (dispatch). Three coupling
+constraints connect them. Demand and the reserve margin **force** capacity up;
+land, the build rate and the budget **hold it back**; the objective picks the mix.
+
 ```mermaid
-flowchart LR
-    subgraph yearly["Every year-end: investment, 2023-2050"]
-        build["Build Z<br/>new MW per source"]
-        legacy["Legacy fleet<br/>coal out 2030, 8 GW gas out 2040"]
-        capacity["Capacity K<br/>C3: + builds - retirements"]
+flowchart TB
+    subgraph inv["Every year-end: investment, 2023-2050"]
+        direction LR
         land{{"Land cap C6"}}
         ramp{{"Build rate C8"}}
-        budget{{"Budget C7"}}
-        reserve{{"Reserve margin C13"}}
+        build["Build Z<br/>new MW per source"]
+        capacity["Capacity K<br/>C3: + builds - retirements"]
+        legacy["Legacy fleet<br/>coal out 2030, 8 GW gas out 2040"]
+        land -- limits --> build
+        ramp -- limits --> build
         build --> capacity
-        legacy --> capacity
-        land --> build
-        ramp --> build
+        legacy -- retire --> capacity
     end
-    subgraph hourly["Every hour: dispatch, 245,280 hours"]
+
+    subgraph link["Coupling: where investment meets dispatch"]
+        direction LR
+        uk{{"Capacity limits output<br/>U <= K, PV <= cf x K, E <= 4K"}}
+        reserve{{"Reserve margin C13<br/>K_firm + beta x K_batt + 1.2 U_pv >= 1.2 D"}}
+        budget{{"Budget C7<br/>CAPEX + O&M + var. cost + carbon <= B"}}
+    end
+
+    subgraph disp["Every hour: dispatch, 245,280 hours"]
+        direction LR
         gas["Gas"]
         coal["Coal"]
         nuclear["Nuclear, must-run"]
         solar["Solar PV<br/>cf x K"]
         split["Split C2<br/>grid + ChB + Dump"]
-        battery["Battery E<br/>C9-C11b"]
+        battery["Battery E<br/>4 h, C9-C11b"]
         demand["Demand C1<br/>sum U = D every hour"]
         re{{"RE 2050 C14"}}
         gas --> demand
@@ -286,13 +299,23 @@ flowchart LR
         split -- to grid --> demand
         split -- ChB --> battery
         battery -- discharge --> demand
-        re --- demand
+        re -- "caps gas + coal" --> demand
     end
-    capacity -- "U <= K (C2b, C11)" --> hourly
-    objective(["Objective: min life-cycle emissions + eps x C(T)"])
-    hourly --> objective
-    budget --- objective
+
+    objective(["Objective: min life-cycle emissions of U + eps x C(T)"])
+
+    capacity -- limits --> uk
+    reserve -- forces firm K --> capacity
+    capacity -- CAPEX, O&M --> budget
+    uk -- "U <= K" --> disp
+    demand -- "must be met: needs K" --> uk
+    demand -- peak demand --> reserve
+    disp -- "var. cost, carbon" --> budget
+    disp -- emissions --> objective
+    budget -. "eps x C(T)" .-> objective
 ```
+
+#### Investment
 
 **Build Z** is the investment decision: how many MW of each source to build at the
 end of each year. Solar, gas, coal and batteries are built in 100 MW steps, nuclear
@@ -301,12 +324,14 @@ end of year y enters service in year y+1.
 
 **Capacity K** is the installed capacity. At each year-end it grows by the new builds
 and shrinks by retirements (C3). A new vintage retires after its lifetime: 30 years
-for solar, gas and coal, 20 for batteries, 60 for nuclear. The existing fleet retires
-on its own schedule.
+for solar, gas and coal, 20 for batteries, 60 for nuclear. K is the link between the
+two layers: the three coupling constraints below decide how much K is needed and
+what it costs.
 
 **Legacy fleet** is the capacity installed in 2023: 5.9 GW solar, 11.7 GW gas,
 5.6 GW coal and 0.37 GW batteries. Coal leaves on 1.1.2030 and 8 GW of old gas leaves
-on 1.1.2040 (`LEGACY_RETIRE` in `default_config.m`).
+on 1.1.2040 (`LEGACY_RETIRE` in `default_config.m`). Each retirement opens a gap that
+new builds must fill.
 
 **Land cap (C6).** Each PV vintage occupies land at the intensity of the year it
 entered service (sheet `area`, dunam per MW). The constraint is written once per
@@ -317,19 +342,34 @@ per source (for example 5.6 GW of solar in 2025 and 17 GW in 2050), with linear
 interpolation between them. Builds that replace retired capacity count against the
 cap.
 
-**Budget (C7)** is the cumulative discounted cost: CAPEX as an annuity over the
-asset's lifetime, fixed and variable OPEX, and a carbon price of 200 NIS per tonne on
-all life-cycle emissions. With the emissions objective, the total is capped by the
-budget. With the cost objective there is no cap, and this cost is what is minimised.
+#### Coupling
 
-**Reserve margin (C13)** requires a 20% margin in the critical hours of each year:
-the 10 highest-demand hours and the 10 highest-demand hours without sun. Nuclear, gas
-and coal count as firm capacity. Batteries get only a share of their capacity,
-given by beta.
+**Capacity limits output** is the first link. In every hour each source is limited by
+its capacity: gas, coal and nuclear up to K (C2b), solar up to cf x K (C2), and the
+battery up to K in power and 4 x K in energy (C10, C11). Because demand must be met
+in every hour (C1), this is how demand forces the model to build enough capacity in
+every year.
 
-**U <= K (C2b, C11).** In every hour, generation from gas, coal and nuclear cannot
-exceed the installed capacity, and the same holds for battery charging and
-discharging.
+**Reserve margin (C13)** is the second link. In the 20 critical hours of each year
+(the 10 highest-demand hours and the 10 highest-demand hours without sun), firm
+capacity must cover 120% of the demand left after solar. Nuclear, gas and coal count
+in full; batteries count for a share beta of their capacity. This is what keeps gas
+capacity in the system even when it hardly produces. It ties K to the demand and the
+solar output of those hours.
+
+**Budget (C7)** is the third link. The cumulative discounted cost C(T) collects costs
+from both layers. From investment: CAPEX as an annuity over the asset's lifetime, and
+fixed O&M. From dispatch: variable cost and a carbon price of 200 NIS per tonne on
+life-cycle emissions. With the emissions objective, C(T) is capped by the budget.
+With the cost objective there is no cap, and C(T) is what is minimised.
+
+#### Dispatch
+
+**Demand (C1).** In each of the 245,280 hours from 2023 to 2050, total generation to
+the grid (gas, coal, nuclear, solar and battery discharge) equals demand. The demand
+path is Noga 2022, about 78 TWh in 2023. Demand drives the whole model: it pulls
+capacity up through the hourly capacity limits and, at peak hours, through the
+reserve margin.
 
 **Gas, coal and nuclear** produce up to their capacity. Emission factors are
 0.486 t/MWh for gas and 0.9 t/MWh for coal. Coal gets no new builds (its build cap is
@@ -342,19 +382,17 @@ battery charging (ChB) or curtailment (Dump). The PV emission factor applies to 
 of it, curtailment included.
 
 **Battery E** is the battery energy balance (C9-C11b): 4 hours of storage, 0.95
-charging efficiency and 0.90 discharging efficiency. It charges from solar only, and
-its power and energy are limited by K.
-
-**Demand (C1).** In each of the 245,280 hours from 2023 to 2050, total generation to
-the grid (gas, coal, nuclear, solar and battery discharge) equals demand. The demand
-path is Noga 2022, about 78 TWh in 2023.
+charging efficiency and 0.90 discharging efficiency. It charges from solar only.
 
 **RE 2050 (C14)** limits gas and coal generation in 2050 to (1 - `RE_TARGET_2050`)
 of demand. A value of 0 turns it off.
 
-**Objective.** Minimise life-cycle emissions in tonnes CO2e. The term eps x C(T),
-with eps = 0.01 t per million NIS, picks the cheapest solution among those with the
-same emissions. With `OBJECTIVE = 'cost'`, C(T) itself is minimised.
+#### Objective
+
+Minimise life-cycle emissions in tonnes CO2e; the emissions come from the hourly
+output U. The term eps x C(T), with eps = 0.01 t per million NIS, picks the cheapest
+solution among those with the same emissions. With `OBJECTIVE = 'cost'`, C(T)
+itself is minimised.
 
 ## Layout
 ```

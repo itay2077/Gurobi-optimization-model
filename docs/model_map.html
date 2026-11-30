@@ -76,6 +76,7 @@ svg .t-band { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; fill: v
 .edge-label { font-size: 11px; fill: var(--muted); }
 .loopbox { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 8 5; }
 .band { fill: var(--bg); stroke: none; }
+.band-link { fill: var(--limit-soft); opacity: 0.45; }
 aside.detail {
   position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px);
   background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0;
@@ -117,8 +118,8 @@ aside.detail ul { margin: 0 0 10px; padding-inline-start: 18px; }
       </section>
       <section class="diagram" aria-labelledby="h-model">
         <h2 id="h-model">שכבה 2: לוגיקת המודל <span class="tag">model logic</span></h2>
-        <p class="lead">מה ה-LP מחליט: בכל שנה כמה לבנות, ובכל שעה מי מייצר. מטרה: מינימום פליטות במחזור החיים.</p>
-        <div class="scroll"><svg id="svg-model" viewBox="0 0 960 640" role="group" aria-label="Model logic diagram"></svg></div>
+        <p class="lead">מה ה-LP מחליט: בכל שנה כמה לבנות, ובכל שעה מי מייצר. שלושה אילוצי צימוד באמצע מחברים בין השתיים: הביקוש והעתודה מכריחים לבנות קיבולת, והקרקע, קצב הבנייה והתקציב מגבילים אותה. המטרה: מינימום פליטות במחזור החיים.</p>
+        <div class="scroll"><svg id="svg-model" viewBox="0 0 960 780" role="group" aria-label="Model logic diagram"></svg></div>
       </section>
     </div>
 
@@ -180,52 +181,52 @@ aside.detail ul { margin: 0 0 10px; padding-inline-start: 18px; }
       f: '<runsRoot>/OPT_ONE_SENS/V5/V5-Rxx_<name>/', d: '<p>לכל תרחיש נוצרים <code>scenarios/&lt;name&gt;/results_heavy.mat</code> (כל ה-RES) ו-<code>kpi_row.csv</code>. ברמת הריצה נוצר <code>tables/KPI_summary.csv</code>. בתיקייה <code>meta/</code> נשמרים ההגדרות (<code>run_cfg.mat</code>) ועותק של הקוד.</p><p>סקריפטי הניתוח ב-<code>analysis/</code> קוראים את הקבצים האלה.</p>',
       links: ['kpis', 'registry'] },
 
-    // ===== layer 2: model logic =====
-    build:    { L: 'model', k: 'solar', x: 40,  y: 50,  w: 230, h: 66, t: 'Build Z', s: 'new MW at each year-end',
-      f: 'build_lp.m · C4, C5', d: '<p>החלטת ההשקעה: כמה MW לבנות מכל מקור בסוף כל שנה. סולארי, גז, פחם וסוללות נבנים בצעדים של 100 MW, וגרעין בצעדים של 1,000 MW (C4). גרעין נבנה רק פעם ב-20 שנה (C5). בנייה בסוף שנה y נכנסת לשירות בשנה y+1.</p>',
-      links: ['lp', 'capacity', 'land', 'ramp'] },
-    capacity: { L: 'model', k: 'solar', x: 365, y: 50,  w: 230, h: 66, t: 'Capacity K', s: 'K(t) = K(t−1) + builds − retirements',
-      f: 'build_lp.m · C3', d: '<p>הקיבולת המותקנת. בכל סוף שנה היא גדלה בבנייה החדשה וקטנה בפרישות. שנתון חדש פורש אחרי אורך החיים שלו: 30 שנה לסולארי, גז ופחם, 20 לסוללות ו-60 לגרעין. גם הקיבולת הקיימת פורשת לפי הלוח.</p>',
-      links: ['lp', 'build', 'legacy', 'uk'] },
-    legacy:   { L: 'model', k: 'fossil', x: 690, y: 50,  w: 230, h: 66, t: 'Legacy fleet', s: 'coal out 2030 · 8 GW gas out 2040',
-      f: 'default_config.m → LEGACY_RETIRE · build_params.m', d: '<p>הקיבולת הקיימת ב-2023: 5.9 GW סולארי, 11.7 GW גז, 5.6 GW פחם ו-0.37 GW סוללות. הפחם יוצא ב-1.1.2030, ו-8 GW מהגז הוותיק יוצאים ב-1.1.2040.</p>',
-      links: ['config', 'params', 'capacity'] },
-    land:     { L: 'model', k: 'limit', x: 40,  y: 165, w: 200, h: 62, t: 'Land cap · C6', s: 'Σ α(vintage)·PV ≤ km²',
-      f: 'build_lp.m · C6', d: '<p>תקרת הקרקע לסולארי. כל שנתון של PV תופס שטח לפי עוצמת הקרקע של השנה שבה נכנס לשירות (גיליון <code>area</code>, דונם ל-MW). האילוץ נכתב פעם אחת לכל שנה, ומחיר הצל שלו נשמר ב-<code>Dual_Land_year</code>.</p>',
+    // ===== layer 2: model logic (three zones: investment, coupling, dispatch) =====
+    land:     { L: 'model', k: 'limit', x: 40,  y: 48,  w: 200, h: 54, t: 'Land cap · C6', s: 'Σ α(vintage)·PV ≤ km²',
+      f: 'build_lp.m · C6', d: '<p>תקרת הקרקע לסולארי. כל שנתון של PV תופס שטח לפי עוצמת הקרקע של השנה שבה נכנס לשירות (גיליון <code>area</code>, דונם ל-MW). האילוץ נכתב פעם אחת לכל שנה, ומחיר הצל שלו נשמר ב-<code>Dual_Land_year</code>.</p><p>זה אחד משלושת הבלמים על ההשקעה, לצד קצב הבנייה והתקציב.</p>',
       links: ['lp', 'inputs', 'build', 'kpis'] },
-    ramp:     { L: 'model', k: 'limit', x: 270, y: 165, w: 200, h: 62, t: 'Build rate · C8', s: 'p·Z ≤ GW/yr schedule',
+    ramp:     { L: 'model', k: 'limit', x: 270, y: 48,  w: 200, h: 54, t: 'Build rate · C8', s: 'p·Z ≤ GW/yr schedule',
       f: 'build_lp.m · C8 · RAMP_SCHEDULE', d: '<p>תקרה על הבנייה החדשה בכל שנה. ללוח הזמנים יש נקודות עוגן לכל מקור (למשל 5.6 GW סולארי ב-2025 ו-17 GW ב-2050), וביניהן הערכים משוערכים לינארית. גם בנייה שמחליפה קיבולת שפרשה נספרת בתקרה.</p>',
       links: ['lp', 'config', 'params', 'build'] },
-    budget:   { L: 'model', k: 'limit', x: 500, y: 165, w: 200, h: 62, t: 'Budget · C7', s: 'C(T) ≤ budget (PV, NIS)',
-      f: 'build_lp.m · C7', d: '<p>העלות המהוונת המצטברת: CAPEX כאנונה על אורך החיים, OPEX קבוע ומשתנה, ומחיר פחמן של 200 ₪ לטון על כל הפליטות במחזור החיים. כשהיעד הוא פליטות, העלות הכוללת חסומה מלמעלה בתקציב. כשהיעד הוא עלות, אין חסם, והעלות היא מה שממזערים.</p>',
-      links: ['lp', 'loop_pre', 'kpis', 'objective'] },
-    reserve:  { L: 'model', k: 'limit', x: 730, y: 165, w: 200, h: 62, t: 'Reserve · C13', s: 'firm + β·batt ≥ 1.2 × net peak',
-      f: 'build_lp.m · C13', d: '<p>מרווח עתודה של 20% בשעות הקריטיות של כל שנה: 10 שעות שיא הביקוש ו-10 שעות שיא בלי שמש. גרעין, גז ופחם נספרים כקיבולת יציבה. לסוללה מוכר רק חלק מהקיבולת, לפי β.</p>',
-      links: ['lp', 'grid', 'battery', 'capacity'] },
-    uk:       { L: 'model', k: 'limit', x: 365, y: 262, w: 230, h: 40, t: 'U ≤ K   ·   C2b, C11', s: '',
-      f: 'build_lp.m · C2b, C11', d: '<p>בכל שעה, ייצור של גז, פחם וגרעין לא יכול לעבור את הקיבולת המותקנת, וכך גם טעינה ופריקה של הסוללה.</p>',
-      links: ['lp', 'capacity'] },
-    gas:      { L: 'model', k: 'fossil', x: 40,  y: 340, w: 180, h: 54, t: 'Gas', s: '0.486 t/MWh',
-      f: 'build_lp.m · objective, C1', d: '<p>הייצור השעתי מגז, עד הקיבולת. מקדם פליטה 0.486 טון CO2e ל-MWh.</p>', links: ['demand', 'uk', 'objective'] },
-    coal:     { L: 'model', k: 'fossil', x: 40,  y: 404, w: 180, h: 54, t: 'Coal', s: '0.9 t/MWh · none after 2029',
+    build:    { L: 'model', k: 'solar', x: 100, y: 130, w: 230, h: 60, t: 'Build Z', s: 'new MW at each year-end',
+      f: 'build_lp.m · C4, C5', d: '<p>החלטת ההשקעה: כמה MW לבנות מכל מקור בסוף כל שנה. סולארי, גז, פחם וסוללות נבנים בצעדים של 100 MW, וגרעין בצעדים של 1,000 MW (C4). גרעין נבנה רק פעם ב-20 שנה (C5). בנייה בסוף שנה y נכנסת לשירות בשנה y+1.</p>',
+      links: ['lp', 'capacity', 'land', 'ramp', 'budget'] },
+    capacity: { L: 'model', k: 'solar', x: 420, y: 130, w: 230, h: 60, t: 'Capacity K', s: 'K(t) = K(t−1) + builds − retirements',
+      f: 'build_lp.m · C3', d: '<p>הקיבולת המותקנת. בכל סוף שנה היא גדלה בבנייה החדשה וקטנה בפרישות. שנתון חדש פורש אחרי אורך החיים שלו: 30 שנה לסולארי, גז ופחם, 20 לסוללות ו-60 לגרעין.</p><p>K הוא החוליה שמחברת בין ההשקעה לייצור. שלושת אילוצי הצימוד שמתחתיו קובעים כמה K צריך וכמה הוא עולה.</p>',
+      links: ['lp', 'build', 'legacy', 'uk', 'reserve', 'budget'] },
+    legacy:   { L: 'model', k: 'fossil', x: 710, y: 130, w: 220, h: 60, t: 'Legacy fleet', s: 'coal out 2030 · 8 GW gas out 2040',
+      f: 'default_config.m → LEGACY_RETIRE · build_params.m', d: '<p>הקיבולת הקיימת ב-2023: 5.9 GW סולארי, 11.7 GW גז, 5.6 GW פחם ו-0.37 GW סוללות. הפחם יוצא ב-1.1.2030, ו-8 GW מהגז הוותיק יוצאים ב-1.1.2040. כל פרישה כזו יוצרת חוסר שצריך לכסות בבנייה חדשה.</p>',
+      links: ['config', 'params', 'capacity'] },
+    uk:       { L: 'model', k: 'limit', x: 40,  y: 262, w: 270, h: 80, t: 'Capacity limits output', s: 'U ≤ K · PV ≤ cf·K · E ≤ 4·K',
+      f: 'build_lp.m · C2, C2b, C10, C11', d: '<p>החיבור הראשון בין השכבות. בכל שעה כל מקור מוגבל בקיבולת שלו: גז, פחם וגרעין עד K (C2b), סולארי עד cf·K (C2), והסוללה מוגבלת בהספק עד K ובאנרגיה עד 4·K (C10, C11).</p><p>הביקוש חייב להתמלא בכל שעה (C1). לכן הביקוש, דרך האילוץ הזה, <b>מכריח את המודל לבנות</b> מספיק קיבולת בכל שנה.</p>',
+      links: ['lp', 'capacity', 'demand', 'gas', 'solar', 'battery'] },
+    reserve:  { L: 'model', k: 'limit', x: 345, y: 262, w: 270, h: 80, t: 'Reserve margin · C13', s: 'K_firm + β·K_batt + 1.2·U_pv ≥ 1.2·D',
+      f: 'build_lp.m · C13', d: '<p>החיבור השני. ב-20 השעות הקריטיות של כל שנה (10 שעות שיא הביקוש ו-10 שעות שיא בלי שמש), הקיבולת היציבה צריכה לכסות 120% מהביקוש שנשאר אחרי הסולארי. גרעין, גז ופחם נספרים במלואם, ולסוללה מוכר חלק β מהקיבולת שלה.</p><p>האילוץ הזה מחזיק קיבולת גז גם כשהיא כמעט לא מייצרת. הוא מקשר את K לביקוש ולייצור הסולארי באותן שעות.</p>',
+      links: ['lp', 'grid', 'capacity', 'demand', 'battery'] },
+    budget:   { L: 'model', k: 'limit', x: 650, y: 262, w: 270, h: 80, t: 'Budget · C7', s: 'CAPEX(Z) + O&M(K) + var + carbon(U) ≤ B',
+      f: 'build_lp.m · C7', d: '<p>החיבור השלישי. העלות המהוונת המצטברת C(T) נאספת משתי השכבות. מההשקעה: CAPEX כאנונה על אורך החיים ו-O&M קבוע. מהייצור: עלות משתנה ומחיר פחמן של 200 ₪ לטון על הפליטות במחזור החיים.</p><p>כשהיעד הוא פליטות, C(T) חסום בתקציב. כשהיעד הוא עלות, אין חסם, ו-C(T) הוא מה שממזערים.</p>',
+      links: ['lp', 'loop_pre', 'kpis', 'objective', 'capacity', 'build'] },
+    gas:      { L: 'model', k: 'fossil', x: 40,  y: 436, w: 180, h: 48, t: 'Gas', s: '0.486 t/MWh',
+      f: 'build_lp.m · objective, C1, C2b', d: '<p>הייצור השעתי מגז, עד הקיבולת. מקדם פליטה 0.486 טון CO2e ל-MWh. גז נספר כקיבולת יציבה בעתודה.</p>', links: ['demand', 'uk', 'reserve', 'objective'] },
+    coal:     { L: 'model', k: 'fossil', x: 40,  y: 492, w: 180, h: 48, t: 'Coal', s: '0.9 t/MWh · none after 2029',
       f: 'build_lp.m', d: '<p>פחם: אין בנייה חדשה (תקרת הבנייה היא 0), והקיבולת הקיימת יוצאת ב-2030.</p>', links: ['demand', 'legacy'] },
-    nuclear:  { L: 'model', k: 'fossil', x: 40,  y: 468, w: 180, h: 54, t: 'Nuclear', s: 'must-run · C12b',
+    nuclear:  { L: 'model', k: 'fossil', x: 40,  y: 548, w: 180, h: 48, t: 'Nuclear', s: 'must-run · C12b',
       f: 'build_lp.m · C5, C12b', d: '<p>אופציונלי (<code>ENABLE_NUCLEAR</code>). כשמופעל, 3 GW נבנים בסוף 2042 ופועלים בעומס מלא בכל שעה (C12b).</p>', links: ['demand', 'build'] },
-    solar:    { L: 'model', k: 'solar', x: 40,  y: 545, w: 180, h: 60, t: 'Solar PV', s: 'cf(t) · K',
-      f: 'build_lp.m · C2', d: '<p>הייצור הסולארי האפשרי בכל שעה הוא מקדם הקיבולת של השעה כפול הקיבולת המותקנת. כל הייצור הזה חייב ללכת לאחד משלושה יעדים: רשת, סוללה או קיטום.</p>', links: ['solarsplit', 'inputs'] },
-    solarsplit:{ L: 'model', k: 'solar', x: 300, y: 545, w: 210, h: 60, t: 'Split · C2', s: 'grid + ChB + Dump = cf·K',
+    solar:    { L: 'model', k: 'solar', x: 40,  y: 620, w: 180, h: 56, t: 'Solar PV', s: 'cf(t) · K',
+      f: 'build_lp.m · C2', d: '<p>הייצור הסולארי האפשרי בכל שעה הוא מקדם הקיבולת של השעה כפול הקיבולת המותקנת. כל הייצור הזה חייב ללכת לאחד משלושה יעדים: רשת, סוללה או קיטום.</p>', links: ['solarsplit', 'inputs', 'uk'] },
+    solarsplit:{ L: 'model', k: 'solar', x: 270, y: 620, w: 200, h: 56, t: 'Split · C2', s: 'grid + ChB + Dump = cf·K',
       f: 'build_lp.m · C2', d: '<p>חלוקת הייצור הסולארי: לרשת, לטעינת הסוללה (ChB) או לקיטום (Dump). מקדם הפליטה של PV מחושב על כל הייצור, כולל קיטום.</p>', links: ['solar', 'battery', 'demand'] },
-    battery:  { L: 'model', k: 'store', x: 560, y: 470, w: 180, h: 70, t: 'Battery E', s: '4 h · η 0.95 / 0.90 · C9–C11b',
-      f: 'build_lp.m · C9, C10, C11, C11b', d: '<p>מאזן האנרגיה בסוללה: אגירה של 4 שעות, יעילות טעינה 0.95 ויעילות פריקה 0.90. הטעינה מגיעה מסולארי בלבד. ההספק והאנרגיה מוגבלים ב-K.</p>', links: ['solarsplit', 'demand', 'reserve', 'params'] },
-    demand:   { L: 'model', k: 'solar', x: 760, y: 360, w: 170, h: 80, t: 'Demand · C1', s: 'Σ U = D(t), every hour',
-      f: 'build_lp.m · C1', d: '<p>בכל אחת מ-245,280 השעות (2023 עד 2050), סך הייצור לרשת (גז, פחם, גרעין, סולארי ופריקת סוללה) שווה לביקוש. מסלול הביקוש: נגה 2022, כ-78 TWh ב-2023.</p>', links: ['lp', 'inputs', 'params', 're'] },
-    re:       { L: 'model', k: 'limit', x: 760, y: 470, w: 170, h: 62, t: 'RE 2050 · C14', s: 'fossil ≤ (1−target)·D',
+    demand:   { L: 'model', k: 'solar', x: 395, y: 440, w: 170, h: 70, t: 'Demand · C1', s: 'Σ U = D(t), every hour',
+      f: 'build_lp.m · C1', d: '<p>בכל אחת מ-245,280 השעות (2023 עד 2050), סך הייצור לרשת (גז, פחם, גרעין, סולארי ופריקת סוללה) שווה לביקוש. מסלול הביקוש: נגה 2022, כ-78 TWh ב-2023.</p><p>זה המנוע של המודל. הביקוש מושך את הקיבולת למעלה דרך שני חיבורים: כל שעה דרך "Capacity limits output", ושעות השיא דרך העתודה.</p>', links: ['lp', 'inputs', 'params', 're', 'uk', 'reserve'] },
+    battery:  { L: 'model', k: 'store', x: 760, y: 436, w: 170, h: 66, t: 'Battery E', s: '4 h · η 0.95 / 0.90',
+      f: 'build_lp.m · C9, C10, C11, C11b', d: '<p>מאזן האנרגיה בסוללה (C9 עד C11b): אגירה של 4 שעות, יעילות טעינה 0.95 ויעילות פריקה 0.90. הטעינה מגיעה מסולארי בלבד. ההספק והאנרגיה מוגבלים ב-K, ובעתודה מוכר רק חלק β מהקיבולת.</p>', links: ['solarsplit', 'demand', 'reserve', 'uk', 'params'] },
+    re:       { L: 'model', k: 'limit', x: 600, y: 560, w: 140, h: 56, t: 'RE 2050 · C14', s: 'fossil ≤ (1−target)·D',
       f: 'build_lp.m · C14', d: '<p>יעד מתחדשות ב-2050. הייצור מגז ופחם בשנה הזו מוגבל ל-(1 − RE_TARGET_2050) מהביקוש. ערך 0 מבטל את האילוץ.</p>', links: ['lp', 'config', 'demand'] },
-    objective:{ L: 'model', k: 'limit', x: 560, y: 570, w: 370, h: 52, t: 'Objective: min Σ emissions + ε·C(T)', s: '',
-      f: 'build_lp.m · objective', d: '<p>היעד הוא מינימום פליטות במחזור החיים, בטון CO2e. האיבר ε·C(T), עם ε = 0.01 טון למיליון ₪, בוחר את הפתרון הזול מבין הפתרונות עם אותן פליטות. כשהיעד הוא עלות, ממזערים את C(T).</p>', links: ['lp', 'solve', 'kpis', 'budget', 'config'] }
+    objective:{ L: 'model', k: 'limit', x: 280, y: 722, w: 400, h: 44, t: 'Objective: min Σ emissions(U) + ε·C(T)', s: '',
+      f: 'build_lp.m · objective', d: '<p>היעד הוא מינימום פליטות במחזור החיים, בטון CO2e, והפליטות נובעות מהייצור השעתי U. האיבר ε·C(T), עם ε = 0.01 טון למיליון ₪, בוחר את הפתרון הזול מבין הפתרונות עם אותן פליטות. כשהיעד הוא עלות, ממזערים את C(T).</p>', links: ['lp', 'solve', 'kpis', 'budget', 'config'] }
   };
 
-  // ---- edges: [from, to, label?, route?] (route 'v' = vertical first) ----
+  // ---- edges: [from, to, label?, route?]; raw edges: ['raw', pathD, label, lx, ly, anchor] ----
   const E = {
     code: [
       ['entry', 'config'], ['sens', 'config'], ['config', 'batch'], ['paths', 'batch'], ['batch', 'registry'],
@@ -233,9 +234,20 @@ aside.detail ul { margin: 0 0 10px; padding-inline-start: 18px; }
       ['grid', 'loop_pre', '', 'loop'], ['loop_pre', 'lp'], ['lp', 'solve'], ['solve', 'kpis'], ['kpis', 'outputs', '', 'down']
     ],
     model: [
-      ['build', 'capacity'], ['legacy', 'capacity'], ['land', 'build', '', 'up'], ['ramp', 'build', '', 'up'],
-      ['capacity', 'uk', '', 'down'], ['gas', 'demand'], ['coal', 'demand'], ['nuclear', 'demand'],
-      ['solar', 'solarsplit'], ['solarsplit', 'battery', 'ChB'], ['battery', 'demand', 'discharge'], ['solarsplit', 'demand', 'to grid']
+      // investment
+      ['land', 'build', '', 'down'], ['ramp', 'build', '', 'down'], ['build', 'capacity'], ['legacy', 'capacity', 'retire'],
+      // coupling: capacity down into the three links, demand up into them
+      ['capacity', 'uk', 'limits'], ['reserve', 'capacity', 'forces firm K'], ['capacity', 'budget', 'CAPEX, O&M'],
+      ['demand', 'uk', 'must be met: needs K'], ['demand', 'reserve', 'peak demand'],
+      ['raw', 'M130,342 V434', 'U ≤ K', 138, 392, 'start'],
+      ['raw', 'M945,600 V302 H922', 'var. cost, carbon (U)', 936, 392, 'end'],
+      // dispatch
+      ['gas', 'demand'], ['coal', 'demand'], ['nuclear', 'demand'],
+      ['solar', 'solarsplit'], ['solarsplit', 'demand', 'to grid'],
+      ['raw', 'M470,648 H845 V504', 'ChB', 650, 641, 'middle'],
+      ['battery', 'demand', 'discharge'], ['re', 'demand'],
+      // objective
+      ['raw', 'M480,700 V720', 'emissions of U', 488, 714, 'start']
     ]
   };
 
@@ -264,14 +276,23 @@ aside.detail ul { margin: 0 0 10px; padding-inline-start: 18px; }
       el('rect', { class: 'loopbox', x: 40, y: 380, width: 890, height: 120, rx: 10 }, svg);
       el('text', { class: 't-band', x: 56, y: 400 }, svg).textContent = 'FOR EACH SCENARIO';
     } else {
-      el('rect', { class: 'band', x: 20, y: 10, width: 920, height: 232, rx: 10 }, svg);
-      el('text', { class: 't-band', x: 36, y: 34 }, svg).textContent = 'EVERY YEAR-END · INVESTMENT (28 years, 2023–2050)';
-      el('rect', { class: 'band', x: 20, y: 318, width: 920, height: 314, rx: 10 }, svg);
-      el('text', { class: 't-band', x: 36, y: 334 }, svg).textContent = 'EVERY HOUR · DISPATCH (245,280 hours)';
+      el('rect', { class: 'band', x: 20, y: 10, width: 920, height: 194, rx: 10 }, svg);
+      el('text', { class: 't-band', x: 924, y: 34, 'text-anchor': 'end' }, svg).textContent = 'EVERY YEAR-END · INVESTMENT (2023–2050)';
+      el('rect', { class: 'band band-link', x: 20, y: 228, width: 920, height: 150, rx: 10 }, svg);
+      el('text', { class: 't-band', x: 924, y: 370, 'text-anchor': 'end' }, svg).textContent = 'COUPLING · WHERE INVESTMENT MEETS DISPATCH';
+      el('rect', { class: 'band', x: 20, y: 400, width: 920, height: 300, rx: 10 }, svg);
+      el('text', { class: 't-band', x: 924, y: 424, 'text-anchor': 'end' }, svg).textContent = 'EVERY HOUR · DISPATCH (245,280 hours)';
     }
 
     const edgeG = el('g', {}, svg);
-    for (const [a, b, label, route] of E[layer]) {
+    for (const item of E[layer]) {
+      if (item[0] === 'raw') {           // hand-routed edge: ['raw', d, label, lx, ly, anchor]
+        const [, d, label, lx, ly, anc] = item;
+        el('path', { class: 'edge', d, 'marker-end': `url(#arr-${layer})` }, edgeG);
+        if (label) el('text', { class: 'edge-label', x: lx, y: ly, 'text-anchor': anc || 'middle' }, edgeG).textContent = label;
+        continue;
+      }
+      const [a, b, label, route] = item;
       const A = N[a], B = N[b];
       let d, lx, ly;
       if (route === 'loop') {            // grid (top right) down-left into the loop

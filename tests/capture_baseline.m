@@ -15,6 +15,8 @@ function capture_baseline(outFile)
 %   Reads the settings and inputs by executing the script's own sections
 %   (same method as run_model_tests.m), so it reflects OPT_ONE_SENS.m as is.
 %   One-off tool for the refactor; can be removed once it is finished.
+%   Works only on the pre-refactor layout (commit f75db20, used to create
+%   tests\baseline\baseline_v5.mat). Later code: use compare_to_baseline.m.
 
     here = fileparts(mfilename('fullpath'));
     root = fileparts(here);                       % project folder

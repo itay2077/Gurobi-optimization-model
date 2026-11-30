@@ -435,7 +435,12 @@ function [outDir, info] = reg_new_run(c)
     vdir   = fullfile(reg, sprintf('V%d', V));
     if ~isfolder(vdir), mkdir(vdir); end
 
-    codeMD5 = md5_text_after(c.codeFile, MARKER);
+    codeFiles = getf(c, 'codeFiles', {});
+    if ~isempty(codeFiles)
+        codeMD5 = md5_text_files(codeFiles);           % model\ and runner\ code (run_batch.m)
+    else
+        codeMD5 = md5_text_after(c.codeFile, MARKER);  % older single-script layout
+    end
     dataMD5 = md5_file(c.dataFile);
     check_version(reg, vdir, V, codeMD5, dataMD5, logical(getf(c, 'SENS_DATA_VARIANT', false)));
 
@@ -481,12 +486,21 @@ function [outDir, info] = reg_new_run(c)
     info.code_md5        = codeMD5;
     info.data_md5        = dataMD5;
     info.code_file       = c.codeFile;
+    info.code_files      = codeFiles;
     info.data_file       = c.dataFile;
     info.data_variant    = logical(getf(c, 'SENS_DATA_VARIANT', false));
     write_json(fullfile(outDir, 'meta', 'run_config.json'), info);
 
     [~, base] = fileparts(c.codeFile);
     copyfile(c.codeFile, fullfile(outDir, 'meta', [base '_snapshot.m.txt']));
+    if ~isempty(codeFiles)                               % snapshot of the fingerprinted code
+        snapDir = fullfile(outDir, 'meta', 'code_snapshot');
+        mkdir(snapDir);
+        for k = 1:numel(codeFiles)
+            [~, b] = fileparts(codeFiles{k});
+            copyfile(codeFiles{k}, fullfile(snapDir, [b '.m.txt']));
+        end
+    end
     fprintf('\nNew run %s\n  %s\n', info.run_id, outDir);
 end
 
@@ -674,6 +688,19 @@ function h = md5_text_after(file, marker)
     txt = strrep(txt, char([13 10]), char(10));
     k = strfind(txt, marker);
     if ~isempty(k), txt = txt(k(1):end); end
+    h = md5_bytes(unicode2native(txt, 'UTF-8'));
+end
+
+function h = md5_text_files(files)
+% One fingerprint of several text files: file names and contents, line endings
+% normalised, in sorted order (independent of the folder the project is in).
+    files = sort(cellstr(files));
+    txt = '';
+    for k = 1:numel(files)
+        [~, b, e] = fileparts(files{k});
+        t = strrep(read_text(files{k}), char([13 10]), char(10));
+        txt = [txt, '##FILE ', b, e, char(10), t, char(10)]; %#ok<AGROW>
+    end
     h = md5_bytes(unicode2native(txt, 'UTF-8'));
 end
 

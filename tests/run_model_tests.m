@@ -6,10 +6,9 @@ function results = run_model_tests(level)
 %     level 2 : level 1 + build the LP (no solve) and check its structure     ~ model build time
 %     level 3 : level 2 + solve ONE cost-min scenario and check the results   ~ one full run
 %
-%   The test reads the settings and inputs by executing the script's own
-%   sections (BASIC CONFIG, ONE TIME INPUTS ... MODEL PARAMETERS) - so it
-%   checks exactly what OPT_ONE_SENS.m will use. This file lives in tests\;
-%   OPT_ONE_SENS.m is read from the project root (one folder up).
+%   The settings are read by executing the BASIC CONFIG section of OPT_ONE_SENS.m,
+%   and the inputs are built with load_inputs / build_params (load_run_config.m),
+%   so the test checks exactly what the next run will use.
 %
 %   Output: a table with one row per test: Level, Test, Status (PASS/WARN/FAIL), Details.
 
@@ -19,16 +18,15 @@ function results = run_model_tests(level)
     here = fileparts(fileparts(mfilename('fullpath')));   % project root (this file is in tests\)
     addpath(here);
     setup_paths();                                    % machine_paths.m / solve_opt_one_once.m must be found from any folder
-    scriptFile = fullfile(here, 'OPT_ONE_SENS.m');
 
     fprintf('\n===== run_model_tests (level %d) =====\n', level);
 
-    %% ---------- load settings + inputs from the script itself ----------
+    %% ---------- load settings + inputs as the next run will use them ----------
     try
-        W = load_script_sections(scriptFile);
-        R = add(R, 0, 'Script sections load (config + inputs + parameters)', 'PASS', '');
+        W = load_run_config(here);
+        R = add(R, 0, 'Run settings and inputs load (config + inputs + parameters)', 'PASS', '');
     catch ME
-        R = add(R, 0, 'Script sections load (config + inputs + parameters)', 'FAIL', ME.message);
+        R = add(R, 0, 'Run settings and inputs load (config + inputs + parameters)', 'FAIL', ME.message);
         results = finish(R, t0);
         return;
     end
@@ -318,36 +316,6 @@ function results = run_model_tests(level)
 end
 
 %% ===================== helpers =====================
-function W = load_script_sections(scriptFile)
-% Execute the script's BASIC CONFIG and ONE TIME INPUTS ... MODEL PARAMETERS
-% sections in this workspace and return all variables in a struct.
-    fid = fopen(scriptFile, 'r', 'n', 'UTF-8');
-    if fid < 0, error('Cannot open %s', scriptFile); end
-    txt = fread(fid, '*char')';
-    fclose(fid);
-    txt = strrep(txt, char(13), '');
-    b1 = cut(txt, '%% ---------- BASIC CONFIG', '%% ---------- OUTDIR SELECTION');
-    b2 = cut(txt, '%% ---------- ONE TIME INPUTS', '%% ---------- BUILD SCENARIOS');
-    tmp = fullfile(tempdir, ['oos_tests_tmp_' char(randi([97 122], 1, 8)) '.m']);
-    fid = fopen(tmp, 'w', 'n', 'UTF-8');
-    fprintf(fid, '%s\n%s\n', b1, b2);
-    fclose(fid);
-    cleanup = onCleanup(@() delete(tmp));
-    run(tmp);
-    vars = who;
-    W = struct();
-    for k = 1:numel(vars)
-        if ~ismember(vars{k}, {'txt','b1','b2','tmp','fid','cleanup','vars','k','W','scriptFile'})
-            W.(vars{k}) = eval(vars{k});
-        end
-    end
-end
-
-function s = cut(txt, a, b)
-    ia = strfind(txt, a);  ib = strfind(txt, b);
-    if isempty(ia) || isempty(ib), error('Section markers not found: "%s" / "%s"', a, b); end
-    s = txt(ia(1):ib(1)-1);
-end
 
 function R = add(R, lvl, name, status, details)
     R(end+1, :) = {lvl, name, status, details};

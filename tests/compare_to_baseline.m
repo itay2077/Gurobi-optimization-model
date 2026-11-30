@@ -9,9 +9,8 @@ function ok = compare_to_baseline(baseFile)
 %   A, obj, rhs, sense, lb, ub, vtype, plus landRows and tLand.
 %   Numeric fields must match to a relative 1e-12 (exact in practice).
 %
-%   How the current P_common is built: same method as capture_baseline.m
-%   (executes the sections of OPT_ONE_SENS.m). Update the "current inputs"
-%   block below when the refactor moves this into functions.
+%   How the current P_common is built: load_run_config.m (settings block of
+%   OPT_ONE_SENS.m, then load_inputs / build_params).
     here = fileparts(mfilename('fullpath'));
     root = fileparts(here);
     addpath(root);
@@ -51,23 +50,9 @@ end
 
 %% ---------- current inputs ----------
 function P = current_params(root)
-% P_common as the current code builds it (step 1: sections of OPT_ONE_SENS.m).
-    txt = strrep(fileread(fullfile(root, 'OPT_ONE_SENS.m')), char(13), '');
-    b1  = cut(txt, '%% ---------- BASIC CONFIG', '%% ---------- OUTDIR SELECTION');
-    b2  = cut(txt, '%% ---------- ONE TIME INPUTS', '%% ---------- BUILD SCENARIOS');
-    tmp = fullfile(tempdir, ['oos_compare_tmp_' char(randi([97 122], 1, 8)) '.m']);
-    fid = fopen(tmp, 'w', 'n', 'UTF-8');
-    fprintf(fid, '%s\n%s\n', b1, b2);
-    fclose(fid);
-    cleanup = onCleanup(@() delete(tmp));
-    run(tmp);
-    P = P_common;
-end
-
-function s = cut(txt, a, b)
-    ia = strfind(txt, a);  ib = strfind(txt, b);
-    if isempty(ia) || isempty(ib), error('Section markers not found: "%s" / "%s"', a, b); end
-    s = txt(ia(1):ib(1)-1);
+% P_common as the next OPT_ONE_SENS run builds it.
+    W = load_run_config(root);
+    P = W.P_common;
 end
 
 %% ---------- comparison ----------

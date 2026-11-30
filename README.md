@@ -148,6 +148,72 @@ a short manual run, otherwise the automated run stops at that question.
 | Very slow model build or "Out of memory" | Close other programs; one scenario needs several GB of RAM |
 | `error.txt` in a scenario folder | Read it; the scenario is not retried until its folder is deleted |
 
+## Code versions with Git
+
+The code lives in the lab's private repository
+[BGU-Biomechanics-and-Robotics/israel-power-lp](https://github.com/BGU-Biomechanics-and-Robotics/israel-power-lp).
+Only code, documentation and the input workbook are stored there. Run outputs,
+Word and PowerPoint files, figures and videos stay on your computer (see `.gitignore`).
+
+| Term | Meaning |
+|---|---|
+| Repository | The project folder plus its full history: one copy on your computer, one on GitHub |
+| Commit | A saved snapshot with a message saying what changed; you can go back to any commit |
+| Branch | A separate line of work; `main` is the official version |
+| Push / Pull | Upload your commits to GitHub / download new commits from GitHub |
+| Remote | The GitHub address of a repository. This project has `lab` (the lab repository) and `origin` (the older personal one, `itay2077/Gurobi-optimization-model`) |
+
+### Set up a new computer (once)
+1. Install [Git for Windows](https://git-scm.com/download/win). Optional: the GitHub CLI
+   (`winget install --id GitHub.cli`), then sign in with `gh auth login`.
+2. Download the code:
+   ```powershell
+   git clone https://github.com/BGU-Biomechanics-and-Robotics/israel-power-lp.git D:\israel-power-lp
+   ```
+   The first time, a GitHub sign-in window opens; use an account that is a member of
+   the organization.
+3. Edit `config/machine_paths.m` for this computer (runs folder, Excel, Gurobi), then in
+   MATLAB: `cd D:\israel-power-lp`, `setup_paths`, `run_model_tests(1)`.
+
+A folder created with `git clone` calls the lab repository `origin`, not `lab`. Use
+`origin` in place of `lab` in the commands below on such a computer.
+
+### Save and upload your changes
+From the project folder, in PowerShell:
+```powershell
+git status                         # what changed since the last commit
+git add -A                         # mark all changed files
+git commit -m "Short description of the change"
+git push lab main                  # upload to the lab repository
+```
+Write the message as what the change does, for example
+`Add data-centre load from 2027 to the demand path`.
+
+### Get the latest code on another computer
+```powershell
+git pull
+```
+Commit or discard your own local changes first; `git status` shows them.
+
+### Bigger changes: work on a branch
+For a change that may take several steps (for example a new constraint), work on a
+branch so `main` stays runnable:
+```powershell
+git switch -c new-constraint       # create a branch and move to it
+# ... edit, run the checks, commit as above ...
+git push lab new-constraint        # upload the branch
+```
+On GitHub, open a pull request from the branch to `main`, look over the changes,
+and press Merge when the checks pass. Then on each computer: `git switch main`, `git pull`.
+
+### Good to know
+- A commit that changes files in `model/` or `runner/` makes the next new run ask
+  "model code changed since V5". Answer `y` only if results cannot change; otherwise
+  raise `CODE_VERSION` (see "Versions" below).
+- When a tracked file is removed from Git, the next `git pull` or merge also deletes it
+  from disk on other computers. Keep a copy first if you still need it locally.
+- Never commit passwords, license files or keys.
+
 ## How the model works
 
 The model has two layers. **Layer 1** is the path a run takes through the code.

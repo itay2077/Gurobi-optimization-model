@@ -9,8 +9,11 @@ function ok = compare_to_baseline(baseFile)
 %   A, obj, rhs, sense, lb, ub, vtype, plus landRows and tLand.
 %   Numeric fields must match to a relative 1e-12 (exact in practice).
 %
-%   How the current P_common is built: load_run_config.m (settings block of
-%   OPT_ONE_SENS.m, then load_inputs / build_params).
+%   How the current P_common is built: default_config + the settings the baseline
+%   was captured with (baseline_changes below), then finalize_config, load_inputs
+%   and build_params. It does NOT depend on the THIS RUN block of OPT_ONE_SENS.m,
+%   so editing a run does not break the comparison. A change of a default in
+%   default_config.m that the baseline did not override shows up as a difference.
     here = fileparts(mfilename('fullpath'));
     root = fileparts(here);
     addpath(root);
@@ -23,8 +26,8 @@ function ok = compare_to_baseline(baseFile)
     B = load(baseFile);
     fprintf('Baseline commit %s, created %s\n', B.info.commit, B.info.created);
 
-    % ---- current inputs (update this block as the refactor proceeds) ----
-    P = current_params(root);
+    % ---- current inputs, with the settings of the baseline ----
+    P = current_params();
 
     ok = true;
     ok = report('P_common', compare_values(B.P, P, 'P')) && ok;
@@ -49,10 +52,25 @@ function ok = compare_to_baseline(baseFile)
 end
 
 %% ---------- current inputs ----------
-function P = current_params(root)
-% P_common as the next OPT_ONE_SENS run builds it.
-    W = load_run_config(root);
-    P = W.P_common;
+function P = current_params()
+% P_common built by the current code with the settings of the baseline.
+    cfg = default_config();
+    chg = baseline_changes();
+    for k = 1:size(chg, 1)
+        cfg.(chg{k,1}) = chg{k,2};
+    end
+    cfg = finalize_config(cfg);
+    MP  = machine_paths();
+    P   = build_params(cfg, load_inputs(MP.xlsFile));
+end
+
+function chg = baseline_changes()
+% Settings of baseline_v5.mat (captured at commit f75db20 from the THIS RUN values
+% of that time) that differ from the current default_config.m.
+    chg = {'RE_TARGET_2050', 1; ...
+           'OBJECTIVE',      'emissions'; ...
+           'RAMP_SCHEDULE',  struct('solar', [2025 5.6; 2030 7.5; 2035 9.4; 2040 13.2; 2050 17], ...
+                                    'batt',  [2025 5.7; 2030 11.4; 2035 11.4; 2040 14.3; 2050 17.1])};
 end
 
 %% ---------- comparison ----------

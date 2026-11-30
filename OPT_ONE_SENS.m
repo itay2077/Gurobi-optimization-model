@@ -49,15 +49,16 @@ cfg = default_config();
 % ---- THIS RUN: edit here (any field of default_config.m can be set) ----
 cfg.solarRampList   = [200];
 cfg.battRampList    = [200];
-cfg.areaList        = [3000];         % km2
-cfg.budgetList      = [525] * 1e9;    % NIS
-cfg.TEST_CELLS      = [];             % [budget(1e9) area(km2)] rows; [] = full grid
-cfg.OBJECTIVE       = 'emissions';    % 'emissions' | 'cost'
+cfg.areaList        = [600];          % km2
+cfg.budgetList      = [390] * 1e9;    % NIS
+cfg.TEST_CELLS      = [];
+cfg.OBJECTIVE       = 'emissions';
 cfg.ENABLE_NUCLEAR  = false;
-cfg.RE_TARGET_2050  = 1;
-cfg.RUN_TAG         = 'min_E_100%';
-cfg.RUN_DESCRIPTION = '';
-
+cfg.RE_TARGET_2050  = 0;
+cfg.RAMP_SCHEDULE.solar = [2025 2.25; 2030 3.0; 2035 3.75; 2040 5.25; 2050 6.75];
+cfg.RAMP_SCHEDULE.batt  = [2025 1.5;  2030 3.0; 2035 3.0;  2040 3.75; 2050 4.5];
+cfg.RUN_TAG         = 'repro_R02_A600_B390';
+cfg.RUN_DESCRIPTION = 'Reproduce V5-R02 cell 600 km2 / 390 bn with the refactored code';
 % ---- settings derived from the ones above (betaList, budgetList for 'cost') ----
 cfg = finalize_config(cfg);
 

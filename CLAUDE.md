@@ -105,7 +105,7 @@ Pick the checks by what the change touches. All must pass before a commit.
 | Change | Check |
 |---|---|
 | Anything | `run_model_tests(1)`: settings, Excel, demand path, costs (~1 min) |
-| `build_params`, `build_lp`, `lp_index`, settings defaults | `compare_to_baseline`: rebuilds the LP of two reference cases and compares `A`, `rhs`, `obj`, `sense`, `lb`, `ub` and `P` to `tests/baseline/baseline_v5.mat` (~5 min). Must print IDENTICAL for a change that should not alter results |
+| `build_params`, `build_lp`, `lp_index`, settings defaults | `compare_to_baseline`: rebuilds the LP of two reference cases and compares `A`, `rhs`, `obj`, `sense`, `lb`, `ub` and `P` to `tests/baseline/baseline_v5.mat` (~5 min). It uses `default_config` plus the baseline's own settings (`baseline_changes` in the file), not the THIS RUN block. Must print IDENTICAL for a change that should not alter results. If a default in `default_config.m` changes on purpose, add the old value to `baseline_changes` |
 | Model structure (intended change) | `run_model_tests(2)` (LP structure checks); then capture a new baseline with the user's approval |
 | `compute_kpis` | Recompute `RES` from a saved solution and compare every field: load `results_heavy.mat`, `build_lp` with `RES.P` and `RES.meta`, `compute_kpis(RES.result, ...)` |
 | `run_batch`, runner, registry | End-to-end: call `run_batch` with `cfg.AUTO_NEW_RUN = true` and `MP.runsRoot` set to a scratch folder; compare `kpi_row.csv` with a stored run. Reference: V5-R08 (cost, 3,000 km2, RE 100%) and V5-R09 (emissions, budget 525 bn, same settings) |

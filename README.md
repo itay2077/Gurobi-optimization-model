@@ -338,7 +338,7 @@ entered service (sheet `area`, dunam per MW). The constraint is written once per
 year, and its shadow price is saved in `Dual_Land_year`.
 
 **Build rate (C8)** caps the new builds in each year. The schedule has anchor years
-per source (for example 5.6 GW of solar in 2025 and 17 GW in 2050), with linear
+per source (default: solar 2.25 GW/yr in 2025 rising to 6.75 GW/yr in 2050), with linear
 interpolation between them. Builds that replace retired capacity count against the
 cap.
 

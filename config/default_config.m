@@ -30,8 +30,11 @@ function cfg = default_config()
     % 2025 record additions (~1.3-1.4 GW), 2030 target 16 GW RE, 2035 plan 26 GW RE,
     % storage >9 GW by 2030 (Electricity Authority), 250-320 W/capita/yr (NL 2023, UAE 2023).
     % Values are linearly interpolated between the anchor years; 2023-2024 take the 2025 value.
-    cfg.RAMP_SCHEDULE.solar = [2025 5.6; 2030 7.5; 2035 9.4; 2040 13.2; 2050 17];
-    cfg.RAMP_SCHEDULE.batt  = [2025 5.7; 2030 11.4; 2035 11.4; 2040 14.3; 2050 17.1];
+    % Default = the schedule of the paper's main grid (V5-R02/R03, run tag "sched6.75");
+    % sensitivity A15 doubles it. The RE95 / RE98 / RE100 runs (V5-R04..R09) used faster
+    % schedules (solar 8.1 / 10.2 / 17 GW/yr in 2050); set them in the run's THIS RUN block.
+    cfg.RAMP_SCHEDULE.solar = [2025 2.25; 2030 3.0; 2035 3.75; 2040 5.25; 2050 6.75];
+    cfg.RAMP_SCHEDULE.batt  = [2025 1.5;  2030 3.0; 2035 3.0;  2040 3.75; 2050 4.5];
 
     %% ---------- demand path (applied to the hourly profile read from the Excel) ----------
     % 'excel'         : the Excel column J as is. BASE CASE - the Excel holds the Noga 2022 path

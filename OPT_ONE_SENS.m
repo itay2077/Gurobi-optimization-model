@@ -64,8 +64,38 @@ cfg.RE_TARGET_2050  = 1;
 cfg.RUN_TAG         = 'min_E_100%';
 cfg.RUN_DESCRIPTION = '';
 
+% ---- optional per-run overrides (written and deleted by run_sensitivities.m) ----
+% If run_overrides.m exists next to this script, its assignments replace the
+% settings above. Each line "NAME = value;" is applied as cfg.NAME = value.
+% The file is printed in full and copied into the run's meta folder.
+ovrFile = fullfile(fileparts(mfilename('fullpath')), 'run_overrides.m');
+usedOverrides = isfile(ovrFile);
+if usedOverrides
+    fprintf('\n*** USING run_overrides.m ***\n');
+    type(ovrFile);
+    % executed line by line from the file text (not with run), so MATLAB never
+    % uses a cached copy of an earlier run_overrides.m
+    ovrLines = strtrim(splitlines(string(fileread(ovrFile))));
+    for iL = 1:numel(ovrLines)
+        if strlength(ovrLines(iL)) > 0 && ~startsWith(ovrLines(iL), '%')
+            eval(['cfg.' char(ovrLines(iL))]);
+        end
+    end
+end
+
+% ---- settings derived from the ones above ----
+if cfg.ENABLE_BETA_SWEEP
+    cfg.betaList = cfg.betaList_onEnabled;
+else
+    cfg.betaList = 0;                    % baseline: battery gets no credit in C13 (today's behaviour)
+end
+if strcmp(cfg.OBJECTIVE, 'cost')
+    cfg.budgetList = 1e13;               % effectively unconstrained (one run per land cap)
+end
+
 % ---- settings as plain variables (the code below still uses them; removed when the run loop moves to run_batch.m) ----
-solarRampList           = cfg.solarRampList;
+betaList                = cfg.betaList;
+solarRampList          = cfg.solarRampList;
 battRampList            = cfg.battRampList;
 areaList                = cfg.areaList;
 budgetList              = cfg.budgetList;
@@ -89,34 +119,6 @@ RUN_TAG                 = cfg.RUN_TAG;
 RUN_DESCRIPTION         = cfg.RUN_DESCRIPTION;
 AUTO_NEW_RUN            = cfg.AUTO_NEW_RUN;
 SENS_DATA_VARIANT       = cfg.SENS_DATA_VARIANT;
-
-% ---- optional per-run overrides (written and deleted by run_sensitivities.m) ----
-% If run_overrides.m exists next to this script, its assignments replace the
-% settings above. It is printed in full and copied into the run's meta folder.
-ovrFile = fullfile(fileparts(mfilename('fullpath')), 'run_overrides.m');
-usedOverrides = isfile(ovrFile);
-if usedOverrides
-    fprintf('\n*** USING run_overrides.m ***\n');
-    type(ovrFile);
-    % executed line by line from the file text (not with run), so MATLAB never
-    % uses a cached copy of an earlier run_overrides.m
-    ovrLines = splitlines(string(fileread(ovrFile)));
-    for iL = 1:numel(ovrLines)
-        if strlength(strtrim(ovrLines(iL))) > 0
-            eval(char(ovrLines(iL)));
-        end
-    end
-end
-
-% ---- settings derived from the ones above ----
-if ENABLE_BETA_SWEEP
-    betaList = betaList_onEnabled;
-else
-    betaList = 0;                        % baseline: battery gets no credit in C13 (today's behaviour)
-end
-if strcmp(OBJECTIVE, 'cost')
-    budgetList = 1e13;      % effectively unconstrained (one run per land cap)
-end
 % Paths (runsRoot, xlsFile, Gurobi) come only from machine_paths.m - edit them there.
 
 
@@ -253,199 +255,10 @@ if ~isfile(stateFile)
 end
 
 %% ---------- ONE TIME INPUTS: DEMAND, CF, EMISSION FACTORS ----------
-%xlsFile   = 'C:\Users\dore\Desktop\Project\ROTH 1 Model.xlsx';
-sheetName = 'ROTH 1.0';
-rangeDem  = 'J6:J245285';        % Demand
-startYr   = 2023;
-yearLen   = 8760;
-sheetCapex= 'capex';
-sheetOpex= 'opex';
-sheetVarOpex= 'var-opex';
-
-Demand = readmatrix(xlsFile, 'Sheet', sheetName, 'Range', rangeDem);   % no Excel/COM needed (was xlsread)
-Demand = Demand(:);
-T      = numel(Demand);
-nYears = floor(T / yearLen);
-
-% ---- rescale annual totals to the selected demand path (hourly shape unchanged) ----
-yrsD   = startYr:(startYr + nYears - 1);
-annExcel = zeros(1, nYears);
-for y = 1:nYears
-    annExcel(y) = sum(Demand((y-1)*yearLen + (1:yearLen)));
-end
-switch DEMAND_PATH
-    case 'excel'
-        gD = [];
-    case 'noga2022'
-        gD = 0.031 * (yrsD <= 2030) + 0.037 * (yrsD > 2030 & yrsD <= 2040) + 0.028 * (yrsD > 2040);
-    case 'noga2026_low'
-        gD = 0.0271 * ones(1, nYears);
-    case 'noga2026_high'
-        gD = 0.0384 * ones(1, nYears);
-    otherwise
-        error('Unknown DEMAND_PATH: %s', DEMAND_PATH);
-end
-annTarget = annExcel;
-if ~isempty(gD)
-    for y = 2:nYears
-        annTarget(y) = annTarget(y-1) * (1 + gD(y));   % growth of year y applied to year y-1
-    end
-end
-for y = 1:nYears
-    rngD = (y-1)*yearLen + (1:yearLen);
-    Demand(rngD) = Demand(rngD) * (annTarget(y) / annExcel(y));
-    if DC_FLAT_MW > 0 && yrsD(y) >= DC_START_YEAR
-        Demand(rngD) = Demand(rngD) + DC_FLAT_MW;
-    end
-end
-fprintf('Demand path ''%s'' (+%g MW flat from %d): TWh in 2023/2030/2040/2050 = ', DEMAND_PATH, DC_FLAT_MW, DC_START_YEAR);
-for yy = [2023 2030 2040 2050]
-    fprintf('%.1f ', sum(Demand((yy-startYr)*yearLen + (1:yearLen))) / 1e6);
-end
-fprintf('\n');
-
-% Costs
-%%
-cap = readtable(xlsFile, 'Sheet', sheetCapex);
-op  = readtable(xlsFile, 'Sheet', sheetOpex);
-var = readtable(xlsFile, 'Sheet', sheetVarOpex);
-
-
-years = cap.year;
-capMatrix = table2array(cap(:, 2:end));
-opMatrix = table2array(op(:, 2:end));
-varMatrix = table2array(var(:, 2:end));
-
-% ---- solar land intensity by year (sheet 'area'; column G = 0.3 x ground PV + 0.7 x dual-use PV, dunam/MW) ----
-arA = readmatrix(xlsFile, 'Sheet', 'area', 'Range', 'A2:G60');
-arA = arA(~isnan(arA(:,1)), :);
-landYears      = arA(:,1);
-landDunamPerMW = arA(:,7);
-
-getCapexValue = @(sourceIdx, targetYear) capMatrix(years == targetYear, sourceIdx);
-getOpexValue = @(sourceIdx, targetYear) opMatrix(years == targetYear, sourceIdx);
-getVarValue = @(sourceIdx, targetYear) varMatrix(years == targetYear, sourceIdx);
-
-
-
-
-%%
-
-
-% Solar CF
-cf_single = readmatrix(xlsFile, 'Sheet', sheetName, 'Range', 'L6:L8765');
-cf_single(isnan(cf_single)) = 0;
-cf = repmat(cf_single, ceil(T / 8760), 1);
-cf = cf(1:T);
-
-% Solar EF per year
-rangeSolarEF = 'C9:C36';   % 2023-2050 (row 3 = 2017)
-cSolar_year  = readmatrix(xlsFile, 'Sheet', 'PVEmissions', 'Range', rangeSolarEF);
-cSolar_year  = cSolar_year(:);
-cSolar_year  = cSolar_year(1:nYears);
-cSolar_t     = repelem(cSolar_year, yearLen);
-cSolar_t     = cSolar_t(1:T);
-
-% Battery EF per year
-rangeBattEF = 'C8:C35';    % 2023-2050 (row 2 = 2017)
-cBatt_year  = readmatrix(xlsFile, 'Sheet', 'StoargeEmission', 'Range', rangeBattEF);
-cBatt_year  = cBatt_year(:);
-cBatt_year  = cBatt_year(1:nYears);
-cBatt_t     = repelem(cBatt_year, yearLen);
-cBatt_t     = cBatt_t(1:T);
+D = load_inputs(xlsFile);              % Excel data as is (model\load_inputs.m)
 
 %% ---------- MODEL PARAMETERS (COMMON ACROSS SCENARIOS) ----------
-P_common            = struct();
-
-P_common.OBJECTIVE       = OBJECTIVE;
-P_common.EPS_COST        = EPS_COST_TIEBREAK;   % tCO2e per million NIS (emissions objective only)
-P_common.EmissionsFactor = CARBON_PRICE;      % replaces the fixed 200
-P_common.RE_TARGET_2050  = RE_TARGET_2050;
-
-% Order: [1 Nuclear; 2 Solar; 3 Gas; 4 Coal; 5 Battery]
-P_common.n_sources  = 5;
-P_common.init_cap   = [0;5900;11700;5600;369];        % MW (must match LEGACY_RETIRE)
-P_common.c          = [0.012;0.03695;0.486;0.9;0.04]; % t CO2 / MWh
-P_common.p          = [1000;100;100;100;100];         % MW per build step
-P_common.lifeTime   = [60,30,30,30,20];               % years
-
-% --- ECONOMIC DISCOUNTING PARAMETERS ---
-P_common.r          = 0.06;                           % Discount Rate (6%)
-
-% Capital Recovery Factor (CRF) - Calculates the PMT factor for CAPEX
-% Equivalent to PMT(6%, lifeTime, -1, 0, 0)
-P_common.CRF        = (P_common.r .* (1 + P_common.r).^P_common.lifeTime) ./ ...
-                      ((1 + P_common.r).^P_common.lifeTime - 1);
-
-P_common.capex_per_MW = [235; 31; 37; 150; 13] .* (P_common.CRF') * 1e5; % Example if used later
-
-% ---- legacy (existing) capacity available in each model year [MW] ----
-P_common.ENABLE_RETIREMENT = ENABLE_RETIREMENT;
-yrsL = startYr:(startYr + nYears - 1);
-P_common.legacyYear = zeros(P_common.n_sources, nYears);
-for i = 1:P_common.n_sources
-    tr = LEGACY_RETIRE{i};
-    assert(abs(sum(tr(:,1)) - P_common.init_cap(i)) < 1e-6, ...
-        'LEGACY_RETIRE for source %d does not sum to init_cap', i);
-    for r = 1:size(tr,1)
-        if ENABLE_RETIREMENT
-            P_common.legacyYear(i,:) = P_common.legacyYear(i,:) + tr(r,1) * (yrsL <= tr(r,2));
-        else
-            P_common.legacyYear(i,:) = P_common.legacyYear(i,:) + tr(r,1);
-        end
-    end
-end
-disp('Legacy capacity [GW] in 2023, 2029, 2030, 2039, 2040, 2043, 2050 (rows: Nuc, Solar, Gas, Coal, Batt):');
-disp(round(P_common.legacyYear(:, [2023 2029 2030 2039 2040 2043 2050] - startYr + 1) / 1e3, 2));
-% ---- solar land intensity [km2/MW] (CODE_VERSION 5) ----
-% landAlphaYear(y): PV entering service in model year y (1 dunam = 0.001 km2).
-% landAlphaLegacy : existing PV, assumed installed around LAND_LEGACY_YEAR.
-LAND_LEGACY_YEAR = 2020;
-yrsLand = startYr:(startYr + nYears - 1);
-[okLand, iLand] = ismember(yrsLand, landYears);
-assert(all(okLand), 'Sheet ''area'' must cover %d-%d', yrsLand(1), yrsLand(end));
-iLeg = find(landYears == LAND_LEGACY_YEAR, 1);
-assert(~isempty(iLeg), 'Sheet ''area'' has no row for %d', LAND_LEGACY_YEAR);
-P_common.landAlphaYear   = landDunamPerMW(iLand)' / 1000;
-P_common.landAlphaLegacy = landDunamPerMW(iLeg) / 1000;
-fprintf('Solar land intensity [dunam/MW]: legacy (%d) %.3f | 2024 %.3f | 2030 %.3f | 2031 %.3f | 2050 %.3f\n', ...
-    LAND_LEGACY_YEAR, 1000*P_common.landAlphaLegacy, 1000*P_common.landAlphaYear([2 8 9 end]));
-
-
-P_common.Capex = capMatrix;
-P_common.Opex = opMatrix;
-P_common.Var = varMatrix;
-
-% Battery parameters
-P_common.E0      = 0;     % initial energy
-P_common.eta_ch  = 0.95;
-P_common.eta_dis = 0.90;
-P_common.H_batt  = 4;     % hours of storage at rated power
-
-% Time and EF
-P_common.Demand   = Demand;
-P_common.cf       = cf;
-P_common.cSolar_t = cSolar_t;
-P_common.cBatt_t  = cBatt_t;
-P_common.startYr  = startYr;
-P_common.yearLen  = yearLen;
-P_common.T        = T;
-P_common.nYears   = nYears;
-
-% Pre-calculate yearly discount factors (PV factor = 1 / (1+r)^y)
-% Assuming year 1 (2023) is discounted by 0 years (factor = 1.0)
-P_common.df_yearly = (1 + P_common.r) .^ -(0:(P_common.nYears-1))';
-% ---- year-dependent build-rate limits [MW per year] ----
-yrsR = startYr:startYr+nYears-1;
-P_common.rampYear = [];
-if ~isempty(RAMP_SCHEDULE)
-    P_common.rampYear = nan(5, nYears);
-    S = RAMP_SCHEDULE.solar;  B = RAMP_SCHEDULE.batt;
-    P_common.rampYear(2,:) = 1e3 * interp1(S(:,1), S(:,2), min(max(yrsR, S(1,1)), S(end,1)));
-    P_common.rampYear(5,:) = 1e3 * interp1(B(:,1), B(:,2), min(max(yrsR, B(1,1)), B(end,1)));
-    disp('Build-rate schedule [GW/yr] for 2023, 2025, 2030, 2035, 2040, 2050:');
-    disp(round(P_common.rampYear([2 5], [1 3 8 13 18 28]) / 1e3, 1));
-end
+P_common = build_params(cfg, D);       % demand path, retirement, land, build limits (model\build_params.m)
 
 %% ---------- BUILD SCENARIOS ----------
 Sc  = struct('name', {}, 'meta', {}, 'maxCost', {}, 'maxAreaSolar', {}, 'maxRamp', {});

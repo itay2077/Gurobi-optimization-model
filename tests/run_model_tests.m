@@ -33,8 +33,8 @@ function results = run_model_tests(level)
         return;
     end
     P   = W.P_common;
-    yrs = W.startYr:(W.startYr + W.nYears - 1);
-    yi  = @(y) y - W.startYr + 1;                     % year -> model year index
+    yrs = P.startYr:(P.startYr + P.nYears - 1);
+    yi  = @(y) y - P.startYr + 1;                     % year -> model year index
 
     %% ================= LEVEL 1: inputs and settings =================
     % 1.1 paths
@@ -106,11 +106,11 @@ function results = run_model_tests(level)
         @() isequal(P.lifeTime(:)', [60 30 30 30 20]), mat2str(P.lifeTime(:)'));
 
     % 1.4 demand
-    D = W.Demand(:);
+    D = P.Demand(:);
     R = check(R, 1, 'Demand: 245,280 hours, finite and positive', ...
         @() numel(D) == 245280 && all(isfinite(D)) && all(D > 0), sprintf('%d values, min %.0f MW', numel(D), min(D)));
-    ann = zeros(1, W.nYears);
-    for y = 1:W.nYears, ann(y) = sum(D((y-1)*W.yearLen + (1:W.yearLen))); end
+    ann = zeros(1, P.nYears);
+    for y = 1:P.nYears, ann(y) = sum(D((y-1)*P.yearLen + (1:P.yearLen))); end
     g   = 0.031 * (yrs <= 2030) + 0.037 * (yrs > 2030 & yrs <= 2040) + 0.028 * (yrs > 2040);
     tgt = ann(1) * cumprod([1, 1 + g(2:end)]);
     if W.DC_FLAT_MW > 0
@@ -129,15 +129,15 @@ function results = run_model_tests(level)
     end
     R = check(R, 1, 'Demand 2023 = 77.6 TWh (+/- 0.5)', @() abs(ann(1)/1e6 - 77.6) < 0.5, sprintf('%.2f TWh', ann(1)/1e6));
     if W.DC_FLAT_MW == 0
-        r = D((W.nYears-1)*W.yearLen + (1:W.yearLen)) ./ D(1:W.yearLen);
+        r = D((P.nYears-1)*P.yearLen + (1:P.yearLen)) ./ D(1:P.yearLen);
         R = check(R, 1, 'Hourly shape identical in 2023 and 2050', @() (max(r) - min(r)) / mean(r) < 1e-6, ...
             sprintf('2050/2023 ratio %.4f - %.4f', min(r), max(r)));
     end
-    peak = max(D(1:W.yearLen));
-    R = add(R, 1, 'Info: peak demand 2023 / 2050', 'PASS', sprintf('%.0f / %.0f MW', peak, max(D(end-W.yearLen+1:end))));
+    peak = max(D(1:P.yearLen));
+    R = add(R, 1, 'Info: peak demand 2023 / 2050', 'PASS', sprintf('%.0f / %.0f MW', peak, max(D(end-P.yearLen+1:end))));
 
     % 1.5 solar capacity factor
-    cf1 = W.cf_single(:);
+    cf1 = W.D.cf_single(:);
     R = check(R, 1, 'Solar CF: 8760 values in [0,1], annual yield 1600-1800 MWh/MW', ...
         @() numel(cf1) == 8760 && all(cf1 >= 0 & cf1 <= 1) && sum(cf1) > 1600 && sum(cf1) < 1800, ...
         sprintf('%d values, yield %.0f MWh/MW, CF %.1f%%', numel(cf1), sum(cf1), 100*mean(cf1)));
@@ -145,18 +145,18 @@ function results = run_model_tests(level)
     % 1.6 cost tables
     % The model reads the cost rows BY POSITION (row 1 = 2023 ... row 28 = 2050).
     % Rows below 2050 (e.g. a 2050 target and a decline factor) are allowed but not used.
-    nc = [size(W.capMatrix,2), size(W.opMatrix,2), size(W.varMatrix,2)];
+    nc = [size(W.D.capMatrix,2), size(W.D.opMatrix,2), size(W.D.varMatrix,2)];
     R = add(R, 1, 'Cost sheets have exactly 5 source columns (nuclear, solar, gas, coal, battery)', pf(all(nc == 5)), ...
         sprintf('columns read: capex %d, opex %d, var-opex %d. Any extra filled column next to the table is read as a source and breaks the model', nc));
     if ~all(nc == 5)
         results = finish(R, t0);  return;
     end
-    C28 = [W.capMatrix(1:28,:); W.opMatrix(1:28,:); W.varMatrix(1:28,:)];
-    okC = size(W.capMatrix,1) >= 28 && size(W.opMatrix,1) >= 28 && size(W.varMatrix,1) >= 28 && ...
-          isequal(W.years(1:28)', 2023:2050) && all(isfinite(C28(:))) && all(C28(:) >= 0);
+    C28 = [W.D.capMatrix(1:28,:); W.D.opMatrix(1:28,:); W.D.varMatrix(1:28,:)];
+    okC = size(W.D.capMatrix,1) >= 28 && size(W.D.opMatrix,1) >= 28 && size(W.D.varMatrix,1) >= 28 && ...
+          isequal(W.D.years(1:28)', 2023:2050) && all(isfinite(C28(:))) && all(C28(:) >= 0);
     R = add(R, 1, 'Cost sheets: rows 1-28 = 2023-2050, 5 sources, finite, non-negative', pf(okC), ...
         sprintf('capex %s, opex %s, var %s rows read; rows 29+ are ignored by the model', ...
-        mat2str(size(W.capMatrix)), mat2str(size(W.opMatrix)), mat2str(size(W.varMatrix))));
+        mat2str(size(W.D.capMatrix)), mat2str(size(W.D.opMatrix)), mat2str(size(W.D.varMatrix))));
 
     % 1.7 battery capex: 2023-2025 calibrated to BNEF turnkey prices, NZO path from 2026
     %     2023: ~$275/kWh x 3.69  = 1,015 NIS/kWh -> 4,059,000 NIS/MW (BNEF 2024 survey: 2024 was 40% below 2023)
@@ -164,18 +164,18 @@ function results = run_model_tests(level)
     %     2025:  $110/kWh x 3.452 =   380 NIS/kWh -> 1,519,000 NIS/MW (BNEF ESS Cost Survey 2025, 4-h systems)
     %     2026 on: NZO (2021) path, 1,231,729 NIS/MW in 2026 -> 800,000 NIS/MW in 2050
     expCap = [4059000 2442000 1519000 1231729];
-    gotCap = W.capMatrix(1:4, 5)';
-    okCap  = all(abs(gotCap ./ expCap - 1) < 0.005) && abs(W.capMatrix(28,5) / 800000 - 1) < 0.005;
+    gotCap = W.D.capMatrix(1:4, 5)';
+    okCap  = all(abs(gotCap ./ expCap - 1) < 0.005) && abs(W.D.capMatrix(28,5) / 800000 - 1) < 0.005;
     R = add(R, 1, 'Battery capex: BNEF 2023-2025, NZO path from 2026', pf(okCap), ...
-        sprintf('2023-2026 = %s NIS/MW (expected %s), 2050 = %.0f', mat2str(round(gotCap)), mat2str(expCap), W.capMatrix(28,5)));
+        sprintf('2023-2026 = %s NIS/MW (expected %s), 2050 = %.0f', mat2str(round(gotCap)), mat2str(expCap), W.D.capMatrix(28,5)));
     R = add(R, 1, 'Info: battery fixed O&M as share of capex 2023 / 2025 / 2050', 'PASS', ...
         sprintf('%.1f%% / %.1f%% / %.1f%% (NZO 57,400 NIS/MW-yr; NREL 2025 uses 4%%)', ...
-        100*W.opMatrix(1,5)/W.capMatrix(1,5), 100*W.opMatrix(3,5)/W.capMatrix(3,5), 100*W.opMatrix(28,5)/W.capMatrix(28,5)));
+        100*W.D.opMatrix(1,5)/W.D.capMatrix(1,5), 100*W.D.opMatrix(3,5)/W.D.capMatrix(3,5), 100*W.D.opMatrix(28,5)/W.D.capMatrix(28,5)));
 
     % 1.8 emission factors and discounting
     R = check(R, 1, 'PV and storage emission factors: 28 finite positive values', ...
-        @() numel(W.cSolar_year) == 28 && numel(W.cBatt_year) == 28 && all(isfinite([W.cSolar_year(:); W.cBatt_year(:)])) && all([W.cSolar_year(:); W.cBatt_year(:)] > 0), ...
-        sprintf('PV %.4f -> %.4f, storage %.4f -> %.4f t/MWh', W.cSolar_year(1), W.cSolar_year(end), W.cBatt_year(1), W.cBatt_year(end)));
+        @() numel(W.D.cSolar_year) == 28 && numel(W.D.cBatt_year) == 28 && all(isfinite([W.D.cSolar_year(:); W.D.cBatt_year(:)])) && all([W.D.cSolar_year(:); W.D.cBatt_year(:)] > 0), ...
+        sprintf('PV %.4f -> %.4f, storage %.4f -> %.4f t/MWh', W.D.cSolar_year(1), W.D.cSolar_year(end), W.D.cBatt_year(1), W.D.cBatt_year(end)));
     R = check(R, 1, 'Discount factors: 28 years, 2023 = 1, r = 6%', ...
         @() numel(P.df_yearly) == 28 && P.df_yearly(1) == 1 && abs(P.r - 0.06) < 1e-12, sprintf('df(2050) = %.4f', P.df_yearly(end)));
 
@@ -197,14 +197,14 @@ function results = run_model_tests(level)
         results = finish(R, t0);
         return;
     end
-    T = W.T; n = P.n_sources; yl = W.yearLen;
+    T = P.T; n = P.n_sources; yl = P.yearLen;
     idxU = @(i,t) (i-1)*T + t;
     idxZ = @(i,t) n*T + (i-1)*T + t;
     idxK = @(i,t) 2*n*T + (i-1)*T + t;
     idxC = @(t) 3*n*T + 3*T + t;
 
     R = check(R, 2, 'Model is an LP (all variables continuous)', @() all(M.vtype == 'C'), '');
-    R = check(R, 2, 'Land constraint: one row per year (+ first hour)', @() numel(B.landRows) == W.nYears + 1, ...
+    R = check(R, 2, 'Land constraint: one row per year (+ first hour)', @() numel(B.landRows) == P.nYears + 1, ...
         sprintf('%d rows', numel(B.landRows)));
     % vintage-based land rows: rhs = cap - legacy land; PV built end of 2023 counts from row 2 on with alpha(2024)
     legLand = P.landAlphaLegacy * P.legacyYear(2, 1);
@@ -251,8 +251,8 @@ function results = run_model_tests(level)
     % CAPEX annuity truncated at the lifetime (C7 row at t = 8760)
     rowC7 = find(A(:, idxC(yl)) == 1);
     for src = [5 3]
-        yLast = min(W.nYears, 1 + P.lifeTime(src) - 1);
-        expv  = -(W.capMatrix(1,src) / 1e6) * P.p(src) * P.CRF(src) * sum(P.df_yearly(1:yLast));
+        yLast = min(P.nYears, 1 + P.lifeTime(src) - 1);
+        expv  = -(W.D.capMatrix(1,src) / 1e6) * P.p(src) * P.CRF(src) * sum(P.df_yearly(1:yLast));
         got   = full(A(rowC7, idxZ(src, yl)));
         ok    = numel(rowC7) == 1 && abs(got / expv - 1) < 1e-9;
         R = add(R, 2, sprintf('C7 capex annuity for source %d paid for %d years', src, yLast), pf(ok), ...

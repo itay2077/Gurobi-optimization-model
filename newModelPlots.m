@@ -387,10 +387,11 @@ end
 
 function PLOT_CUMEM_VS_BUDGET_UI(KPI, ax)
 % Cumulative emissions 2023-2050 vs budget, one line per solar land cap.
-    x = round(KPI.MaxCost(:) / 1e11, 2);
+    x = KPI.MaxCost(:) / 1e9;
     y = KPI.MaxAreaSolar(:);
     z = KPI.TotalEmissions_AllYears(:) / 1e6;
-    areas = unique(y);
+    MIN_AREA = 400;                                % land caps below this are not drawn (0 = draw all)
+    areas = unique(y(y >= MIN_AREA));
     cmap  = parula(numel(areas) + 1);
 
     local_styleAxes(ax);
@@ -403,8 +404,8 @@ function PLOT_CUMEM_VS_BUDGET_UI(KPI, ax)
             'LineWidth', 1.8, 'MarkerSize', 6);
     end
     grid(ax, 'on');
-    xticks(ax, unique(x));
-    xlabel(ax, 'Budget [₪×10^{11}]', 'FontWeight', 'bold', 'Color', 'black', 'FontSize', 16);
+    xticks(ax, pick_ticks(x(y >= MIN_AREA)));       % ticks taken from the data, without overlaps
+    xlabel(ax, 'Budget [₪ billion]', 'FontWeight', 'bold', 'Color', 'black', 'FontSize', 16);
     ylabel(ax, 'Cumulative emissions 2023–2050 [MtCO_2e]', 'FontWeight', 'bold', 'Color', 'black', 'FontSize', 16);
     title(ax, 'Cumulative emissions vs budget, by solar land cap', 'Color', 'black', 'FontWeight', 'bold', 'FontSize', 18);
     lg = legend(ax, h, compose('%d km^2', areas), 'Location', 'eastoutside');
@@ -851,7 +852,7 @@ function RENDER_MIX_LEVEL(ax, backBtn)
         
         ylabel(ax, 'Energy [TWh]', 'FontWeight', 'bold', 'Color', 'black');
         xlabel(ax, 'Year', 'FontWeight', 'bold', 'Color', 'black');
-        title(ax, 'Annual Generation Mix (Click a bar to see daily mix)', 'Color', 'black', 'FontWeight', 'bold');
+        title(ax, 'Annual generation mix', 'Color', 'black', 'FontWeight', 'bold');
         
         % Make bars clickable
         for k = 1:numel(hb)
@@ -1166,38 +1167,56 @@ function PLOT_CUSTOM_RANGE_UI(RES, gData, ax, startDt, endDt, scName)
 end
 
 function repKPI = SELECT_12_REPRESENTATIVE_SCENARIOS(KPI)
-% Representative scenarios: one per solar-land cap, at a FIXED budget.
-%   - land caps >= 400 km2 : REP_BUDGET (lowest budget at which all of them
-%                            are feasible and land-binding, in both runs)
-%   - low-land benchmark   : REP_BUDGET_LOWLAND (lowest feasible budget)
-    REP_BUDGET         = 420e9;
-    REP_BUDGET_LOWLAND = 430e9;
+% Representative scenarios: one per solar-land cap, at a fixed budget.
+%   REP_BUDGET         - budget for land caps above LOWLAND_MAX   ([] = automatic)
+%   REP_BUDGET_LOWLAND - budget for land caps <= LOWLAND_MAX      ([] = automatic)
+% Automatic: the lowest budget that exists (and is solved) for ALL land caps
+% above LOWLAND_MAX; for the low-land caps, the lowest solved budget.
+% If a requested budget does not exist for a cap (e.g. a different budget grid),
+% the closest solved budget of that cap is used and a note is printed.
+    REP_BUDGET         = 400e9;    % [] = automatic
+    REP_BUDGET_LOWLAND = 440e9;    % [] = automatic
     LOWLAND_MAX        = 100;      % km2
 
     K = KPI(isfinite(KPI.RenewablesPct2050) & isfinite(KPI.TotalCost_AllYears), :);
-    areas  = unique(K.MaxAreaSolar);
-    repKPI = K([], :);
+    areas = unique(K.MaxAreaSolar);
+    main  = areas(areas > LOWLAND_MAX);
 
+    if isempty(REP_BUDGET) && ~isempty(main)
+        common = unique(K.MaxCost(K.MaxAreaSolar == main(1)));
+        for a = main(2:end)'
+            common = intersect(common, unique(K.MaxCost(K.MaxAreaSolar == a)));
+        end
+        if isempty(common)
+            REP_BUDGET = max(K.MaxCost(ismember(K.MaxAreaSolar, main)));
+            fprintf('No budget is solved for all land caps; using the highest budget (%.1f x10^9).\n', REP_BUDGET/1e9);
+        else
+            REP_BUDGET = min(common);
+        end
+    end
+
+    repKPI = K([], :);
     for a = areas(:)'
+        Ka = K(K.MaxAreaSolar == a, :);
         if a <= LOWLAND_MAX
             B = REP_BUDGET_LOWLAND;
+            if isempty(B), B = min(Ka.MaxCost); end
         else
             B = REP_BUDGET;
         end
-        j = find(K.MaxAreaSolar == a & abs(K.MaxCost - B) < 1e6, 1);
-        if isempty(j)
-            warning('Representative scenario missing: land %d km2, budget %.0f x10^9', a, B/1e9);
-            continue
+        [d, j] = min(abs(Ka.MaxCost - B));
+        if d > 1e6
+            fprintf('Land %g km2: budget %.1f x10^9 not found - using %.1f x10^9 instead.\n', ...
+                a, B/1e9, Ka.MaxCost(j)/1e9);
         end
-        repKPI = [repKPI; K(j, :)]; %#ok<AGROW>
+        repKPI = [repKPI; Ka(j, :)]; %#ok<AGROW>
     end
 
     repKPI = sortrows(repKPI, 'RenewablesPct2050');
 
-    fprintf('\n--- Representative scenarios (budget %.0f x10^9; low-land %.0f x10^9) ---\n', ...
-        REP_BUDGET/1e9, REP_BUDGET_LOWLAND/1e9);
+    fprintf('\n--- Representative scenarios (one per land cap) ---\n');
     disp(repKPI(:, {'Scenario', 'MaxAreaSolar', 'MaxCost', 'RenewablesPct2050', 'TotalEmissions_AllYears'}));
-    fprintf('---------------------------------------------------------------------\n\n');
+    fprintf('---------------------------------------------------\n\n');
 end
 %% ============================================================
 %  12 REPRESENTATIVE SCENARIOS UI & PLOTTING FUNCTIONS
@@ -1702,4 +1721,22 @@ function dtAll = local_modelDates(startYr, T, yearLen)
     yy    = startYr + floor(h / yearLen);
     ref   = datetime(2023, 1, 1) + hours(mod(h, yearLen));
     dtAll = datetime(yy, month(ref), day(ref), hour(ref), 0, 0);
+end
+
+
+function t = pick_ticks(vals, minGapFrac)
+% PICK_TICKS  Tick positions taken from the data values, dropping a value if it is
+% closer than minGapFrac x (axis range) to the previous kept tick, so labels never overlap.
+% The first and last values are always kept.
+    if nargin < 2, minGapFrac = 0.06; end
+    v = unique(vals(isfinite(vals)));
+    if numel(v) <= 2, t = v; return; end
+    gap = minGapFrac * (v(end) - v(1));
+    t = v(1);
+    for k = 2:numel(v)-1
+        if v(k) - t(end) >= gap && v(end) - v(k) >= gap
+            t(end+1) = v(k); %#ok<AGROW>
+        end
+    end
+    t(end+1) = v(end);
 end

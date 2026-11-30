@@ -51,15 +51,15 @@ scriptName = 'OPT_ONE_SENS';
 % Scenario lists (edit as needed)
 solarRampList = [200];   % x100 MW/yr = 15 GW/yr; non-binding cap, RAMP_SCHEDULE is the real limit
 battRampList  = [200];
-areaList   = [1000];                  % km2; ~905 km2 = max solar the build-rate schedule allows, 1000 = land not binding
-budgetList = [523] * 1e9;   % NIS. Dense where emissions fall steeply.
+areaList   = [3000];                  % km2; ~905 km2 = max solar the build-rate schedule allows, 1000 = land not binding
+budgetList = [525] * 1e9;   % NIS. Dense where emissions fall steeply.
 % Cost-min (run A, v3): 391.1 (400 km2), 387.0 (500), 384.1 (600), 382.7 (700), 382.5 (800-1000) bn NIS.
 % Reference scenario (separate run): areaList = [100], budgetList = 440e9 (cost-min at 100 km2 = 436.6 bn).
 % Budgets below a cap's cost-min are INFEASIBLE by design and are kept (they are results too).
 ENABLE_NUCLEAR = false; % true = allow 3 GW nuclear (built end of 2042)
 ENABLE_BETA_SWEEP  = true;              % true = sweep battery-ELCC credit in the reserve margin (C13)
 betaList_onEnabled = [1];  % paper runs: beta = 1 (discussed in the paper, not swept in the main grid)
-RE_TARGET_2050 = 0;     % minimum renewable share in 2050 (0-1); fossil (gas + coal) <= 1 - target. 0 = no constraint
+RE_TARGET_2050 = 1;     % minimum renewable share in 2050 (0-1); fossil (gas + coal) <= 1 - target. 0 = no constraint
 
 if ENABLE_BETA_SWEEP
     betaList = betaList_onEnabled;
@@ -71,8 +71,8 @@ end
 % 2025 record additions (~1.3-1.4 GW), 2030 target 16 GW RE, 2035 plan 26 GW RE,
 % storage >9 GW by 2030 (Electricity Authority), 250-320 W/capita/yr (NL 2023, UAE 2023).
 % Values are linearly interpolated between the anchor years; 2023-2024 take the 2025 value.
-RAMP_SCHEDULE.solar = [2025 2.25; 2030 3; 2035 3.75; 2040 5.25; 2050 6.75];
-RAMP_SCHEDULE.batt  = [2025 1.5; 2030 3; 2035 3; 2040 3.75; 2050 4.5];
+RAMP_SCHEDULE.solar = [2025 5.6; 2030 7.5; 2035 9.4; 2040 13.2; 2050 17];
+RAMP_SCHEDULE.batt  = [2025 5.7; 2030 11.4; 2035 11.4; 2040 14.3; 2050 17.1];
 
 % ---- demand path (applied to the hourly profile read from the Excel) ----
 % 'excel'         : the Excel column J as is. BASE CASE - the Excel holds the Noga 2022 path
@@ -131,7 +131,7 @@ if strcmp(OBJECTIVE, 'cost')
 end
 % ---- run registry ----
 CODE_VERSION    = 5;   % bump ONLY when a code/data change alters the results (5 = vintage-based solar land intensity)
-RUN_TAG         = 'min 1000 Area';  % optional short tag added to the run folder name
+RUN_TAG         = 'min_E_100%';  % optional short tag added to the run folder name
 RUN_DESCRIPTION = '';  % one sentence: what this run is for
 TEST_CELLS      = [];  % moved here from BUILD SCENARIOS
 

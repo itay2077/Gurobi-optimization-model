@@ -14,8 +14,8 @@ function COMPARE_NUCLEAR()
 
     % ---------------- settings ----------------
     MESH_MIN_AREA      = 400;      % km2 - the 100 km2 benchmark is not drawn in the mesh
-    REP_BUDGET         = 420e9;    % representative scenarios (same rule as the dashboard)
-    REP_BUDGET_LOWLAND = 430e9;
+    REP_BUDGET         = 400e9;    % representative scenarios (V4 grid: NIS 400 bn)
+    REP_BUDGET_LOWLAND = 440e9;    % 100 km2: the only feasible budget
     LOWLAND_MAX        = 100;      % km2
     C_NO  = [0.00 0.45 0.74];      % colour - without nuclear
     C_NUC = [0.85 0.33 0.10];      % colour - with nuclear
@@ -75,6 +75,7 @@ function COMPARE_NUCLEAR()
     plot(ax3, R0.area, R0.social, '-o',  'Color', C_NO,  'MarkerFaceColor', C_NO,    'LineWidth', 1.5, 'MarkerSize', 8);
     plot(ax3, R1.area, R1.social, '-s',  'Color', C_NUC, 'MarkerFaceColor', C_NUC,   'LineWidth', 1.5, 'MarkerSize', 8);
     local_costStyle(ax3, FS, 'Average system cost 2050 – direct and social, with and without nuclear');
+    xticks(ax3, pick_ticks([R0.area; R1.area]));   % ticks at the land caps in the data
     lg = legend(ax3, {'Without nuclear – Direct LCOE', 'With nuclear – Direct LCOE', ...
         'Without nuclear – Social LCOE', 'With nuclear – Social LCOE'}, 'Location', 'best');
     local_legendStyle(lg, FS);
@@ -170,7 +171,6 @@ function local_costStyle(ax, FS, ttl)
     xlabel(ax, 'Solar land cap [km^2]',               'FontWeight', 'bold', 'FontSize', FS, 'Color', 'black');
     ylabel(ax, 'Average system cost 2050 [NIS/kWh]',  'FontWeight', 'bold', 'FontSize', FS, 'Color', 'black');
     title(ax, ttl, 'FontWeight', 'bold', 'FontSize', FS, 'Color', 'black');
-    xticks(ax, [100 400:50:850]);
 end
 
 function R = local_repCosts(K, scenRoot, B, Blow, lowMax)
@@ -241,10 +241,27 @@ function local_diffHeatmap(ax, K0, K1, FS)
     yticks(ax, 1:numel(ys));  yticklabels(ax, compose('%d', ys));
     xlim(ax, [0.5 numel(xs)+0.5]);  ylim(ax, [0.5 numel(ys)+0.5]);
     grid(ax, 'off');  view(ax, 2);
-    xlabel(ax, 'Budget [₪×10^{11}]',    'FontWeight', 'bold', 'FontSize', FS, 'Color', 'black');
+    xlabel(ax, 'Budget [₪ billion]',    'FontWeight', 'bold', 'FontSize', FS, 'Color', 'black');
     ylabel(ax, 'Solar land cap [km^2]', 'FontWeight', 'bold', 'FontSize', FS, 'Color', 'black');
     title(ax, 'Cumulative emissions 2023–2050 avoided by nuclear [MtCO_2e] (without – with nuclear)', ...
         'FontWeight', 'bold', 'FontSize', FS+1, 'Color', 'black');
     cb = colorbar(ax);  cb.Color = 'black';  cb.FontSize = FS-2;
     cb.Label.String = 'Avoided emissions [MtCO_2e]';  cb.Label.FontWeight = 'bold';
+end
+
+function t = pick_ticks(vals, minGapFrac)
+% PICK_TICKS  Tick positions taken from the data values. A value closer than
+% minGapFrac x (axis range) to the previous kept tick is dropped, so labels never
+% overlap. The first and last values are always kept.
+    if nargin < 2, minGapFrac = 0.06; end
+    v = unique(vals(isfinite(vals)));
+    if numel(v) <= 2, t = v; return; end
+    gap = minGapFrac * (v(end) - v(1));
+    t = v(1);
+    for k = 2:numel(v)-1
+        if v(k) - t(end) >= gap && v(end) - v(k) >= gap
+            t(end+1) = v(k); %#ok<AGROW>
+        end
+    end
+    t(end+1) = v(end);
 end

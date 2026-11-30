@@ -4,15 +4,30 @@ cost+B/
 emmision+B/
 figures_export/
 paper_figs/
+paper_figures_code/
+paper_figures_code.zip
+article/
+the_optimiztaion_model_slides/
+MESH3D_RESULTS_matrix.*
 *.mat
 *.png
+*.fig
+*.pdf
 
 # media, documents and temp files
 *.mp4
 theses/
 *.docx
+*.pptx
 *.asv
+*.diff
+*.zip
+txt.txt
+patch_save_duals.txt
 ~$*
+
+# local Claude Code settings
+.claude/settings.local.json
 
 # Excel: ignore all except the model input
 *.xlsx

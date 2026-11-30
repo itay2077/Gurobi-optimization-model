@@ -1,0 +1,341 @@
+<title>OPT ONE Model Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: two stacked diagram panels (code flow, model logic) + one sticky detail panel; RTL page, code names LTR */
+:root {
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --ink: #18222d;
+  --muted: #5b6876;
+  --line: #c9d1da;
+  --code: #2f5d8a;      /* code-flow boxes */
+  --code-soft: #e3ecf5;
+  --solar: #c98a12;     /* solar / model logic */
+  --solar-soft: #f8edd6;
+  --store: #1f8077;     /* battery, storage */
+  --store-soft: #dcf0ed;
+  --fossil: #9a4a32;    /* gas, coal */
+  --fossil-soft: #f4e2dc;
+  --limit: #6b4fa0;     /* constraints */
+  --limit-soft: #ebe5f5;
+  --hi: #e0a100;
+  --font-body: "Heebo", "Segoe UI", Arial, sans-serif;
+  --font-code: "IBM Plex Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #11161c; --surface: #19212a; --ink: #e6ebf0; --muted: #9aa7b4; --line: #34404d;
+    --code: #8db8e3; --code-soft: #1d2e40; --solar: #f0b545; --solar-soft: #3a2e15;
+    --store: #5cc5b9; --store-soft: #173430; --fossil: #e08d72; --fossil-soft: #3b231b;
+    --limit: #b39ae6; --limit-soft: #2b2340; --hi: #ffcc4d; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #11161c; --surface: #19212a; --ink: #e6ebf0; --muted: #9aa7b4; --line: #34404d;
+  --code: #8db8e3; --code-soft: #1d2e40; --solar: #f0b545; --solar-soft: #3a2e15;
+  --store: #5cc5b9; --store-soft: #173430; --fossil: #e08d72; --fossil-soft: #3b231b;
+  --limit: #b39ae6; --limit-soft: #2b2340; --hi: #ffcc4d; color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 15px; line-height: 1.6;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 24px 48px;
+}
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 20px; }
+header h1 { font-size: 1.7rem; margin: 0; text-wrap: balance; }
+header p { margin: 4px 0 0; color: var(--muted); max-width: 70ch; }
+code, .mono { font-family: var(--font-code); direction: ltr; unicode-bidi: isolate; font-size: 0.92em; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.panels { display: grid; gap: 20px; min-width: 0; }
+section.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; min-width: 0; }
+section.diagram h2 { font-size: 1.1rem; margin: 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+section.diagram h2 .tag { font-size: 0.75rem; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+section.diagram p.lead { margin: 2px 0 8px; color: var(--muted); font-size: 0.92rem; }
+.scroll { overflow-x: auto; direction: ltr; }
+svg { display: block; width: 100%; min-width: 760px; height: auto; }
+svg text { font-family: var(--font-body); fill: var(--ink); }
+svg .t-code { font-family: var(--font-code); font-size: 15px; font-weight: 500; }
+svg .t-sub { font-size: 12px; fill: var(--muted); }
+svg .t-band { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; fill: var(--muted); }
+.node { cursor: pointer; }
+.node rect { stroke-width: 1.5; transition: stroke-width .15s; }
+.node:focus { outline: none; }
+.node:focus-visible rect, .node:hover rect { stroke-width: 3; }
+.node.sel rect { stroke: var(--hi) !important; stroke-width: 4; }
+.node.rel rect { stroke: var(--hi) !important; stroke-width: 2.5; stroke-dasharray: 6 4; }
+.k-code rect { fill: var(--code-soft); stroke: var(--code); }
+.k-solar rect { fill: var(--solar-soft); stroke: var(--solar); }
+.k-store rect { fill: var(--store-soft); stroke: var(--store); }
+.k-fossil rect { fill: var(--fossil-soft); stroke: var(--fossil); }
+.k-limit rect { fill: var(--limit-soft); stroke: var(--limit); }
+.k-io rect { fill: var(--surface); stroke: var(--muted); stroke-dasharray: 4 3; }
+.edge { stroke: var(--muted); stroke-width: 1.6; fill: none; }
+.edge-label { font-size: 11px; fill: var(--muted); }
+.loopbox { fill: none; stroke: var(--line); stroke-width: 1.5; stroke-dasharray: 8 5; }
+.band { fill: var(--bg); stroke: none; }
+aside.detail {
+  position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px);
+  background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0;
+}
+aside.detail .eyebrow { font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+aside.detail h3 { margin: 2px 0 6px; font-size: 1.15rem; }
+aside.detail .file { display: inline-block; margin-bottom: 8px; color: var(--code); }
+aside.detail p { margin: 0 0 10px; }
+aside.detail ul { margin: 0 0 10px; padding-inline-start: 18px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 0.85rem; cursor: pointer; }
+.chip:hover, .chip:focus-visible { border-color: var(--hi); outline: none; }
+.legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 0.85rem; color: var(--muted); }
+.legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-inline-end: 6px; vertical-align: -1px; border: 1.5px solid var(--c); background: var(--s); }
+@media (prefers-reduced-motion: reduce) { .node rect { transition: none; } }
+</style>
+
+<div class="wrap" dir="rtl">
+  <header>
+    <h1>מפת המודל OPT ONE</h1>
+    <p>שתי שכבות של אותו מודל. למעלה: מה קורה בקוד כשמריצים ריצה. למטה: מה המודל עצמו מחליט, שעה אחרי שעה ושנה אחרי שנה. לחיצה על תיבה מציגה הסבר ומסמנת את התיבות הקשורות בשכבה השנייה.</p>
+  </header>
+
+  <div class="legend">
+    <span style="--c:var(--code);--s:var(--code-soft)">קוד</span>
+    <span style="--c:var(--limit);--s:var(--limit-soft)">אילוץ</span>
+    <span style="--c:var(--solar);--s:var(--solar-soft)">סולארי וביקוש</span>
+    <span style="--c:var(--store);--s:var(--store-soft)">אגירה</span>
+    <span style="--c:var(--fossil);--s:var(--fossil-soft)">גז, פחם וגרעין</span>
+    <span style="--c:var(--muted);--s:var(--surface)">קבצי קלט ופלט</span>
+  </div>
+
+  <div class="layout">
+    <div class="panels">
+      <section class="diagram" aria-labelledby="h-code">
+        <h2 id="h-code">שכבה 1: מסלול הריצה בקוד <span class="tag">code flow</span></h2>
+        <p class="lead">מהלחיצה על Run ב-<code>OPT_ONE_SENS.m</code> ועד קובץ ה-KPI.</p>
+        <div class="scroll"><svg id="svg-code" viewBox="0 0 960 640" role="group" aria-label="Code flow diagram"></svg></div>
+      </section>
+      <section class="diagram" aria-labelledby="h-model">
+        <h2 id="h-model">שכבה 2: לוגיקת המודל <span class="tag">model logic</span></h2>
+        <p class="lead">מה ה-LP מחליט: בכל שנה כמה לבנות, ובכל שעה מי מייצר. מטרה: מינימום פליטות במחזור החיים.</p>
+        <div class="scroll"><svg id="svg-model" viewBox="0 0 960 640" role="group" aria-label="Model logic diagram"></svg></div>
+      </section>
+    </div>
+
+    <aside class="detail" id="detail" aria-live="polite">
+      <div class="eyebrow" id="d-eyebrow">איך לקרוא</div>
+      <h3 id="d-title">בחר תיבה</h3>
+      <div id="d-body"><p>לחץ על תיבה באחת השכבות. ההסבר יופיע כאן, יחד עם שם הקובץ האחראי ועם קיצורי דרך לתיבות הקשורות.</p>
+      <p>נקודת התחלה טובה: <code>build_lp.m</code> בשכבה 1, שמסמנת את כל האילוצים בשכבה 2.</p></div>
+      <div class="chips" id="d-links"></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(function () {
+  // ---- nodes: x, y, w, h in the viewBox of their layer ----
+  const N = {
+    // ===== layer 1: code flow =====
+    entry:   { L: 'code', k: 'code', x: 30,  y: 30,  w: 250, h: 66, t: 'OPT_ONE_SENS.m', s: 'THIS RUN block · one run',
+      f: 'OPT_ONE_SENS.m', d: '<p>נקודת הכניסה לריצה ידנית. כאן עורכים את בלוק <code>THIS RUN</code>: רשימות קרקע ותקציב, יעד (פליטות או עלות), גרעין, יעד RE ותגית הריצה.</p><p>הסקריפט בונה <code>cfg</code> מ-<code>default_config</code>, מחיל את השינויים, קורא ל-<code>finalize_config</code> ומעביר הכל ל-<code>run_batch</code>.</p>',
+      links: ['config', 'batch'] },
+    config:  { L: 'code', k: 'code', x: 355, y: 30,  w: 250, h: 66, t: 'default_config.m', s: 'all settings + finalize_config',
+      f: 'config/default_config.m · config/finalize_config.m', d: '<p>כל הגדרות הריצה במקום אחד, עם תיעוד לכל אחת: לוח קצב הבנייה, מסלול הביקוש, טבלת הפרישה, מחיר פחמן, איבר שובר השוויון ובדיקת התקציב המקדימה.</p><p><code>finalize_config</code> גוזר את <code>betaList</code>, וקובע תקציב 1e13 כשהיעד הוא עלות.</p>',
+      links: ['params', 'ramp', 'legacy', 'objective'] },
+    sens:    { L: 'code', k: 'code', x: 680, y: 30,  w: 250, h: 66, t: 'run_sensitivities.m', s: '8 settings × cost / emis phase',
+      f: 'runner/run_sensitivities.m · sensitivity_settings.m · sensitivity_cfg.m', d: '<p>ריצות הרגישות של המאמר. לכל הגדרה יש שני שלבים: מינימום עלות לכל תקרת קרקע, שנותן את C*, ואחריו מינימום פליטות בתקציב של f × C*.</p><p>ההגדרות נבנות מ-<code>default_config</code> ישירות. בלוק <code>THIS RUN</code> לא משתתף. התקדמות הריצות נרשמת ב-<code>sens_log.csv</code>.</p>',
+      links: ['config', 'batch'] },
+    paths:   { L: 'code', k: 'io',   x: 30,  y: 150, w: 250, h: 60, t: 'machine_paths.m', s: 'runs folder · Excel · Gurobi',
+      f: 'config/machine_paths.m', d: '<p>המקום היחיד שבו מוגדרים נתיבים. המחשב מזוהה לפי <code>COMPUTERNAME</code>: מחשב המעבדה או המחשב האישי.</p>',
+      links: ['batch', 'inputs'] },
+    batch:   { L: 'code', k: 'code', x: 355, y: 145, w: 250, h: 70, t: 'run_batch.m', s: 'one run, start to end',
+      f: 'runner/run_batch.m', d: '<p>מנהל ריצה אחת: בחירת תיקייה (המשך ריצה או ריצה חדשה), קריאת קלטים, רשת התרחישים, לולאה על התרחישים, ובסוף <code>KPI_summary</code> ועדכון האינדקס.</p><p>תרחיש שכבר יש לו <code>results_heavy.mat</code>, <code>infeasible_budget.txt</code> או <code>error.txt</code> מדולג. לכן אפשר להמשיך ריצה שנקטעה.</p>',
+      links: ['registry', 'grid', 'loop_pre'] },
+    registry:{ L: 'code', k: 'code', x: 680, y: 150, w: 250, h: 60, t: 'registry.m', s: 'V5-R12 folder · fingerprint',
+      f: 'registry/registry.m', d: '<p>נותן לכל ריצה מזהה (למשל V5-R12) ותיקייה משלה. בנוסף מחשב טביעת אצבע לקוד ב-<code>model/</code> וב-<code>runner/</code> ולקובץ האקסל.</p><p>אם הטביעה השתנתה, הריצה שואלת פעם אחת אם התוצאות צפויות להיות זהות. אם כן, הגרסה נשארת. אם לא, צריך להעלות את <code>CODE_VERSION</code>.</p>',
+      links: ['batch', 'outputs'] },
+    inputs:  { L: 'code', k: 'code', x: 30,  y: 265, w: 250, h: 66, t: 'load_inputs.m', s: 'Excel → data, as is',
+      f: 'model/load_inputs.m', d: '<p>קורא את <code>ROTH 1 Model - Itay.xlsx</code>: ביקוש שעתי (עמודה J), פרופיל סולארי של שנה אחת, CAPEX/OPEX/עלות משתנה, מקדמי פליטה של PV ואגירה, ושטח לכל MW לפי שנה (גיליון <code>area</code>).</p><p>בשלב הזה עדיין לא מוחלות הגדרות הריצה.</p>',
+      links: ['demand', 'solar', 'land', 'params'] },
+    params:  { L: 'code', k: 'code', x: 355, y: 265, w: 250, h: 66, t: 'build_params.m', s: 'data + cfg → P',
+      f: 'model/build_params.m', d: '<p>בונה את <code>P</code>, הפרמטרים המשותפים לכל התרחישים. כאן מוחל מסלול הביקוש ומתווסף עומס מרכזי הנתונים. כאן גם נבנים לוח הפרישה של הקיבולת הקיימת, עוצמת הקרקע לכל שנתון ולוח קצב הבנייה. בנוסף מוגדרים הקבועים הטכנולוגיים: אורך חיים, מקדמי פליטה, שיעור היוון 6% ונתוני הסוללה.</p>',
+      links: ['demand', 'legacy', 'land', 'ramp', 'battery'] },
+    grid:    { L: 'code', k: 'code', x: 680, y: 265, w: 250, h: 66, t: 'scenario grid', s: 'budget × land × β (× ramps)',
+      f: 'runner/run_batch.m → build_scenarios', d: '<p>כל צירוף של תקציב, תקרת קרקע ו-β הוא תרחיש. <code>TEST_CELLS</code> מסנן ומשאיר רק תאים נבחרים.</p>',
+      links: ['budget', 'land', 'reserve'] },
+    loop_pre:{ L: 'code', k: 'code', x: 60,  y: 410, w: 190, h: 70, t: 'pre-check', s: 'cost-min of the land cap',
+      f: 'runner/run_batch.m → get_costmin · runner/classify_budget.m', d: '<p>רק כשהיעד הוא פליטות. לכל תקרת קרקע נפתר פעם אחת תרחיש מינימום עלות, והתוצאה נשמרת ב-<code>costmin_cache</code>.</p><p>תקציב שנמוך ממינימום העלות לא יכול להיות פיזיבילי. במקרה כזה התרחיש נרשם כ-<code>INFEASIBLE_BUDGET</code> בלי לפתור אותו.</p>',
+      links: ['budget'] },
+    lp:      { L: 'code', k: 'code', x: 280, y: 410, w: 190, h: 70, t: 'build_lp.m', s: 'constraints C1–C14',
+      f: 'model/build_lp.m (+ lp_index.m)', d: '<p>בונה את ה-LP: כ-4.7 מיליון משתנים, כ-5.6 מיליון אילוצים וכ-14 מיליון ערכים שאינם אפס. כל האילוצים בשכבה 2 נבנים כאן.</p><p>המשתנים הם U (ייצור), Z (בנייה), K (קיבולת), ChB (טעינה), Dump (קיטום), E (אנרגיה בסוללה) ו-C (עלות מצטברת).</p>',
+      links: ['demand', 'solarsplit', 'capacity', 'build', 'land', 'budget', 'ramp', 'battery', 'reserve', 're', 'objective', 'nuclear'] },
+    solve:   { L: 'code', k: 'code', x: 500, y: 410, w: 190, h: 70, t: 'solve_lp.m', s: 'Gurobi barrier + crossover',
+      f: 'model/solve_lp.m', d: '<p>פותר עם Gurobi בשיטת Barrier ואחריה Crossover, עם NumericFocus 1 ומגבלת זמן של 4 שעות לתרחיש. תרחיש מינימום עלות לוקח כ-10 דקות.</p>',
+      links: ['objective'] },
+    kpis:    { L: 'code', k: 'code', x: 720, y: 410, w: 190, h: 70, t: 'compute_kpis.m', s: 'solution → RES, KPIs',
+      f: 'model/compute_kpis.m', d: '<p>מחלץ את הפתרון ומחשב מחירי צל: לקרקע לכל שנה, ולתקציב בניכוי איבר שובר השוויון. מחשב גם עלויות מהוונות לפי מקור ושנה, LCOE, נתח מתחדשות ב-2050, קיבולות ב-2050, קיטום, ואת השנה שבה תקרת הקרקע מתמלאת.</p>',
+      links: ['objective', 'land', 'budget', 'outputs'] },
+    outputs: { L: 'code', k: 'io',   x: 280, y: 545, w: 410, h: 66, t: 'outputs', s: 'results_heavy.mat · kpi_row.csv · KPI_summary.csv · V5_index.xlsx',
+      f: '<runsRoot>/OPT_ONE_SENS/V5/V5-Rxx_<name>/', d: '<p>לכל תרחיש נוצרים <code>scenarios/&lt;name&gt;/results_heavy.mat</code> (כל ה-RES) ו-<code>kpi_row.csv</code>. ברמת הריצה נוצר <code>tables/KPI_summary.csv</code>. בתיקייה <code>meta/</code> נשמרים ההגדרות (<code>run_cfg.mat</code>) ועותק של הקוד.</p><p>סקריפטי הניתוח ב-<code>analysis/</code> קוראים את הקבצים האלה.</p>',
+      links: ['kpis', 'registry'] },
+
+    // ===== layer 2: model logic =====
+    build:    { L: 'model', k: 'solar', x: 40,  y: 50,  w: 230, h: 66, t: 'Build Z', s: 'new MW at each year-end',
+      f: 'build_lp.m · C4, C5', d: '<p>החלטת ההשקעה: כמה MW לבנות מכל מקור בסוף כל שנה. סולארי, גז, פחם וסוללות נבנים בצעדים של 100 MW, וגרעין בצעדים של 1,000 MW (C4). גרעין נבנה רק פעם ב-20 שנה (C5). בנייה בסוף שנה y נכנסת לשירות בשנה y+1.</p>',
+      links: ['lp', 'capacity', 'land', 'ramp'] },
+    capacity: { L: 'model', k: 'solar', x: 365, y: 50,  w: 230, h: 66, t: 'Capacity K', s: 'K(t) = K(t−1) + builds − retirements',
+      f: 'build_lp.m · C3', d: '<p>הקיבולת המותקנת. בכל סוף שנה היא גדלה בבנייה החדשה וקטנה בפרישות. שנתון חדש פורש אחרי אורך החיים שלו: 30 שנה לסולארי, גז ופחם, 20 לסוללות ו-60 לגרעין. גם הקיבולת הקיימת פורשת לפי הלוח.</p>',
+      links: ['lp', 'build', 'legacy', 'uk'] },
+    legacy:   { L: 'model', k: 'fossil', x: 690, y: 50,  w: 230, h: 66, t: 'Legacy fleet', s: 'coal out 2030 · 8 GW gas out 2040',
+      f: 'default_config.m → LEGACY_RETIRE · build_params.m', d: '<p>הקיבולת הקיימת ב-2023: 5.9 GW סולארי, 11.7 GW גז, 5.6 GW פחם ו-0.37 GW סוללות. הפחם יוצא ב-1.1.2030, ו-8 GW מהגז הוותיק יוצאים ב-1.1.2040.</p>',
+      links: ['config', 'params', 'capacity'] },
+    land:     { L: 'model', k: 'limit', x: 40,  y: 165, w: 200, h: 62, t: 'Land cap · C6', s: 'Σ α(vintage)·PV ≤ km²',
+      f: 'build_lp.m · C6', d: '<p>תקרת הקרקע לסולארי. כל שנתון של PV תופס שטח לפי עוצמת הקרקע של השנה שבה נכנס לשירות (גיליון <code>area</code>, דונם ל-MW). האילוץ נכתב פעם אחת לכל שנה, ומחיר הצל שלו נשמר ב-<code>Dual_Land_year</code>.</p>',
+      links: ['lp', 'inputs', 'build', 'kpis'] },
+    ramp:     { L: 'model', k: 'limit', x: 270, y: 165, w: 200, h: 62, t: 'Build rate · C8', s: 'p·Z ≤ GW/yr schedule',
+      f: 'build_lp.m · C8 · RAMP_SCHEDULE', d: '<p>תקרה על הבנייה החדשה בכל שנה. ללוח הזמנים יש נקודות עוגן לכל מקור (למשל 5.6 GW סולארי ב-2025 ו-17 GW ב-2050), וביניהן הערכים משוערכים לינארית. גם בנייה שמחליפה קיבולת שפרשה נספרת בתקרה.</p>',
+      links: ['lp', 'config', 'params', 'build'] },
+    budget:   { L: 'model', k: 'limit', x: 500, y: 165, w: 200, h: 62, t: 'Budget · C7', s: 'C(T) ≤ budget (PV, NIS)',
+      f: 'build_lp.m · C7', d: '<p>העלות המהוונת המצטברת: CAPEX כאנונה על אורך החיים, OPEX קבוע ומשתנה, ומחיר פחמן של 200 ₪ לטון על כל הפליטות במחזור החיים. כשהיעד הוא פליטות, העלות הכוללת חסומה מלמעלה בתקציב. כשהיעד הוא עלות, אין חסם, והעלות היא מה שממזערים.</p>',
+      links: ['lp', 'loop_pre', 'kpis', 'objective'] },
+    reserve:  { L: 'model', k: 'limit', x: 730, y: 165, w: 200, h: 62, t: 'Reserve · C13', s: 'firm + β·batt ≥ 1.2 × net peak',
+      f: 'build_lp.m · C13', d: '<p>מרווח עתודה של 20% בשעות הקריטיות של כל שנה: 10 שעות שיא הביקוש ו-10 שעות שיא בלי שמש. גרעין, גז ופחם נספרים כקיבולת יציבה. לסוללה מוכר רק חלק מהקיבולת, לפי β.</p>',
+      links: ['lp', 'grid', 'battery', 'capacity'] },
+    uk:       { L: 'model', k: 'limit', x: 365, y: 262, w: 230, h: 40, t: 'U ≤ K   ·   C2b, C11', s: '',
+      f: 'build_lp.m · C2b, C11', d: '<p>בכל שעה, ייצור של גז, פחם וגרעין לא יכול לעבור את הקיבולת המותקנת, וכך גם טעינה ופריקה של הסוללה.</p>',
+      links: ['lp', 'capacity'] },
+    gas:      { L: 'model', k: 'fossil', x: 40,  y: 340, w: 180, h: 54, t: 'Gas', s: '0.486 t/MWh',
+      f: 'build_lp.m · objective, C1', d: '<p>הייצור השעתי מגז, עד הקיבולת. מקדם פליטה 0.486 טון CO2e ל-MWh.</p>', links: ['demand', 'uk', 'objective'] },
+    coal:     { L: 'model', k: 'fossil', x: 40,  y: 404, w: 180, h: 54, t: 'Coal', s: '0.9 t/MWh · none after 2029',
+      f: 'build_lp.m', d: '<p>פחם: אין בנייה חדשה (תקרת הבנייה היא 0), והקיבולת הקיימת יוצאת ב-2030.</p>', links: ['demand', 'legacy'] },
+    nuclear:  { L: 'model', k: 'fossil', x: 40,  y: 468, w: 180, h: 54, t: 'Nuclear', s: 'must-run · C12b',
+      f: 'build_lp.m · C5, C12b', d: '<p>אופציונלי (<code>ENABLE_NUCLEAR</code>). כשמופעל, 3 GW נבנים בסוף 2042 ופועלים בעומס מלא בכל שעה (C12b).</p>', links: ['demand', 'build'] },
+    solar:    { L: 'model', k: 'solar', x: 40,  y: 545, w: 180, h: 60, t: 'Solar PV', s: 'cf(t) · K',
+      f: 'build_lp.m · C2', d: '<p>הייצור הסולארי האפשרי בכל שעה הוא מקדם הקיבולת של השעה כפול הקיבולת המותקנת. כל הייצור הזה חייב ללכת לאחד משלושה יעדים: רשת, סוללה או קיטום.</p>', links: ['solarsplit', 'inputs'] },
+    solarsplit:{ L: 'model', k: 'solar', x: 300, y: 545, w: 210, h: 60, t: 'Split · C2', s: 'grid + ChB + Dump = cf·K',
+      f: 'build_lp.m · C2', d: '<p>חלוקת הייצור הסולארי: לרשת, לטעינת הסוללה (ChB) או לקיטום (Dump). מקדם הפליטה של PV מחושב על כל הייצור, כולל קיטום.</p>', links: ['solar', 'battery', 'demand'] },
+    battery:  { L: 'model', k: 'store', x: 560, y: 470, w: 180, h: 70, t: 'Battery E', s: '4 h · η 0.95 / 0.90 · C9–C11b',
+      f: 'build_lp.m · C9, C10, C11, C11b', d: '<p>מאזן האנרגיה בסוללה: אגירה של 4 שעות, יעילות טעינה 0.95 ויעילות פריקה 0.90. הטעינה מגיעה מסולארי בלבד. ההספק והאנרגיה מוגבלים ב-K.</p>', links: ['solarsplit', 'demand', 'reserve', 'params'] },
+    demand:   { L: 'model', k: 'solar', x: 760, y: 360, w: 170, h: 80, t: 'Demand · C1', s: 'Σ U = D(t), every hour',
+      f: 'build_lp.m · C1', d: '<p>בכל אחת מ-245,280 השעות (2023 עד 2050), סך הייצור לרשת (גז, פחם, גרעין, סולארי ופריקת סוללה) שווה לביקוש. מסלול הביקוש: נגה 2022, כ-78 TWh ב-2023.</p>', links: ['lp', 'inputs', 'params', 're'] },
+    re:       { L: 'model', k: 'limit', x: 760, y: 470, w: 170, h: 62, t: 'RE 2050 · C14', s: 'fossil ≤ (1−target)·D',
+      f: 'build_lp.m · C14', d: '<p>יעד מתחדשות ב-2050. הייצור מגז ופחם בשנה הזו מוגבל ל-(1 − RE_TARGET_2050) מהביקוש. ערך 0 מבטל את האילוץ.</p>', links: ['lp', 'config', 'demand'] },
+    objective:{ L: 'model', k: 'limit', x: 560, y: 570, w: 370, h: 52, t: 'Objective: min Σ emissions + ε·C(T)', s: '',
+      f: 'build_lp.m · objective', d: '<p>היעד הוא מינימום פליטות במחזור החיים, בטון CO2e. האיבר ε·C(T), עם ε = 0.01 טון למיליון ₪, בוחר את הפתרון הזול מבין הפתרונות עם אותן פליטות. כשהיעד הוא עלות, ממזערים את C(T).</p>', links: ['lp', 'solve', 'kpis', 'budget', 'config'] }
+  };
+
+  // ---- edges: [from, to, label?, route?] (route 'v' = vertical first) ----
+  const E = {
+    code: [
+      ['entry', 'config'], ['sens', 'config'], ['config', 'batch'], ['paths', 'batch'], ['batch', 'registry'],
+      ['batch', 'params'], ['paths', 'inputs'], ['inputs', 'params'], ['params', 'grid'],
+      ['grid', 'loop_pre', '', 'loop'], ['loop_pre', 'lp'], ['lp', 'solve'], ['solve', 'kpis'], ['kpis', 'outputs', '', 'down']
+    ],
+    model: [
+      ['build', 'capacity'], ['legacy', 'capacity'], ['land', 'build', '', 'up'], ['ramp', 'build', '', 'up'],
+      ['capacity', 'uk', '', 'down'], ['gas', 'demand'], ['coal', 'demand'], ['nuclear', 'demand'],
+      ['solar', 'solarsplit'], ['solarsplit', 'battery', 'ChB'], ['battery', 'demand', 'discharge'], ['solarsplit', 'demand', 'to grid']
+    ]
+  };
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (name, attrs, parent) => {
+    const e = document.createElementNS(NS, name);
+    for (const a in attrs) e.setAttribute(a, attrs[a]);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+
+  function center(n) { return { x: n.x + n.w / 2, y: n.y + n.h / 2 }; }
+  function anchor(n, toward) {
+    // point on the box edge facing the target centre
+    const c = center(n), dx = toward.x - c.x, dy = toward.y - c.y;
+    if (Math.abs(dx) * n.h > Math.abs(dy) * n.w) return { x: dx > 0 ? n.x + n.w : n.x, y: c.y };
+    return { x: c.x, y: dy > 0 ? n.y + n.h : n.y };
+  }
+
+  function drawLayer(layer, svg) {
+    el('defs', {}, svg).innerHTML =
+      '<marker id="arr-' + layer + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">' +
+      '<path d="M0,0 L10,5 L0,10 z" style="fill:var(--muted)"/></marker>';
+
+    if (layer === 'code') {
+      el('rect', { class: 'loopbox', x: 40, y: 380, width: 890, height: 120, rx: 10 }, svg);
+      el('text', { class: 't-band', x: 56, y: 400 }, svg).textContent = 'FOR EACH SCENARIO';
+    } else {
+      el('rect', { class: 'band', x: 20, y: 10, width: 920, height: 232, rx: 10 }, svg);
+      el('text', { class: 't-band', x: 36, y: 34 }, svg).textContent = 'EVERY YEAR-END · INVESTMENT (28 years, 2023–2050)';
+      el('rect', { class: 'band', x: 20, y: 318, width: 920, height: 314, rx: 10 }, svg);
+      el('text', { class: 't-band', x: 36, y: 334 }, svg).textContent = 'EVERY HOUR · DISPATCH (245,280 hours)';
+    }
+
+    const edgeG = el('g', {}, svg);
+    for (const [a, b, label, route] of E[layer]) {
+      const A = N[a], B = N[b];
+      let d, lx, ly;
+      if (route === 'loop') {            // grid (top right) down-left into the loop
+        const s = { x: A.x + A.w / 2, y: A.y + A.h }, t = { x: B.x + B.w / 2, y: B.y };
+        d = `M${s.x},${s.y} V352 H${t.x} V${t.y}`;
+      } else if (route === 'down') {
+        const s = { x: A.x + A.w / 2, y: A.y + A.h };
+        const t = layer === 'code' ? { x: B.x + B.w - 40, y: B.y } : { x: B.x + B.w / 2, y: B.y };
+        d = `M${s.x},${s.y} V${(s.y + t.y) / 2} H${t.x} V${t.y}`;
+      } else if (route === 'up') {
+        const s = { x: A.x + A.w / 2, y: A.y }, t = { x: s.x < B.x + B.w ? Math.min(Math.max(s.x, B.x + 20), B.x + B.w - 20) : B.x + B.w - 20, y: B.y + B.h };
+        d = `M${s.x},${s.y} V${(s.y + t.y) / 2} H${t.x} V${t.y}`;
+      } else {
+        const s = anchor(A, center(B)), t = anchor(B, center(A));
+        d = `M${s.x},${s.y} L${t.x},${t.y}`;
+        lx = (s.x + t.x) / 2; ly = (s.y + t.y) / 2 - 6;
+      }
+      el('path', { class: 'edge', d, 'marker-end': `url(#arr-${layer})` }, edgeG);
+      if (label) el('text', { class: 'edge-label', x: lx, y: ly, 'text-anchor': 'middle' }, edgeG).textContent = label;
+    }
+
+    for (const id in N) {
+      const n = N[id];
+      if (n.L !== layer) continue;
+      const g = el('g', { class: `node k-${n.k}`, tabindex: 0, role: 'button', 'data-id': id, 'aria-label': n.t }, svg);
+      el('rect', { x: n.x, y: n.y, width: n.w, height: n.h, rx: 8 }, g);
+      const ty = n.s ? n.y + n.h / 2 - 3 : n.y + n.h / 2 + 5;
+      el('text', { class: 't-code', x: n.x + n.w / 2, y: ty, 'text-anchor': 'middle' }, g).textContent = n.t;
+      if (n.s) el('text', { class: 't-sub', x: n.x + n.w / 2, y: ty + 19, 'text-anchor': 'middle' }, g).textContent = n.s;
+      g.addEventListener('click', () => select(id));
+      g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(id); } });
+      n.g = g;
+    }
+  }
+
+  function select(id) {
+    const n = N[id];
+    document.querySelectorAll('.node').forEach(g => g.classList.remove('sel', 'rel'));
+    n.g.classList.add('sel');
+    const rel = new Set(n.links || []);
+    for (const k in N) if ((N[k].links || []).includes(id)) rel.add(k);   // links both ways
+    rel.forEach(k => N[k] && N[k].g.classList.add('rel'));
+
+    document.getElementById('d-eyebrow').textContent = n.L === 'code' ? 'שכבה 1 · קוד' : 'שכבה 2 · לוגיקת המודל';
+    document.getElementById('d-title').textContent = n.t;
+    document.getElementById('d-body').innerHTML = `<code class="file">${n.f.replace(/</g, '&lt;').replace(/&lt;code&gt;/g, '')}</code>${n.d}`;
+    const chips = document.getElementById('d-links');
+    chips.innerHTML = '';
+    if (rel.size) {
+      const lab = document.createElement('div');
+      lab.className = 'eyebrow'; lab.style.width = '100%'; lab.textContent = 'קשור ל';
+      chips.appendChild(lab);
+    }
+    rel.forEach(k => {
+      const b = document.createElement('button');
+      b.className = 'chip'; b.type = 'button';
+      b.innerHTML = `<span class="mono">${N[k].t}</span> · ${N[k].L === 'code' ? 'קוד' : 'מודל'}`;
+      b.addEventListener('click', () => { select(k); N[k].g.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
+      chips.appendChild(b);
+    });
+  }
+
+  drawLayer('code', document.getElementById('svg-code'));
+  drawLayer('model', document.getElementById('svg-model'));
+  select('lp');
+})();
+</script>

@@ -1,5 +1,5 @@
 function results = run_model_tests(level)
-% RUN_MODEL_TESTS  Checks to run before starting OPT_ONE_SENS runs (CODE_VERSION 3).
+% RUN_MODEL_TESTS  Checks to run before starting OPT_ONE_SENS runs (CODE_VERSION 5).
 %
 %   results = run_model_tests(level)
 %     level 1 : inputs and settings only (Excel, paths, demand path, costs)   ~1-3 min

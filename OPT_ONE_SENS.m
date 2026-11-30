@@ -49,100 +49,46 @@ xlsFile  = MP.xlsFile;
 addpath(MP.gurobiPath);
 scriptName = 'OPT_ONE_SENS';
 
-% Scenario lists (edit as needed)
-solarRampList = [200];   % x100 MW/yr = 15 GW/yr; non-binding cap, RAMP_SCHEDULE is the real limit
-battRampList  = [200];
-areaList   = [3000];                  % km2; ~905 km2 = max solar the build-rate schedule allows, 1000 = land not binding
-budgetList = [525] * 1e9;   % NIS. Dense where emissions fall steeply.
-% Cost-min (run A, v3): 391.1 (400 km2), 387.0 (500), 384.1 (600), 382.7 (700), 382.5 (800-1000) bn NIS.
-% Reference scenario (separate run): areaList = [100], budgetList = 440e9 (cost-min at 100 km2 = 436.6 bn).
-% Budgets below a cap's cost-min are INFEASIBLE by design and are kept (they are results too).
-ENABLE_NUCLEAR = false; % true = allow 3 GW nuclear (built end of 2042)
-ENABLE_BETA_SWEEP  = true;              % true = sweep battery-ELCC credit in the reserve margin (C13)
-betaList_onEnabled = [1];  % paper runs: beta = 1 (discussed in the paper, not swept in the main grid)
-RE_TARGET_2050 = 1;     % minimum renewable share in 2050 (0-1); fossil (gas + coal) <= 1 - target. 0 = no constraint
+% ---- settings: all defaults, documented, in config\default_config.m ----
+cfg = default_config();
 
-if ENABLE_BETA_SWEEP
-    betaList = betaList_onEnabled;
-else
-    betaList = 0;                        % baseline: battery gets no credit in C13 (today's behaviour)
-end
-% ---- time-varying build-rate limits [year GW/yr]; set RAMP_SCHEDULE = [] for constant limits ----
-% Optimistic schedule = 1.5 x the reference schedule. Reference anchored on:
-% 2025 record additions (~1.3-1.4 GW), 2030 target 16 GW RE, 2035 plan 26 GW RE,
-% storage >9 GW by 2030 (Electricity Authority), 250-320 W/capita/yr (NL 2023, UAE 2023).
-% Values are linearly interpolated between the anchor years; 2023-2024 take the 2025 value.
-RAMP_SCHEDULE.solar = [2025 5.6; 2030 7.5; 2035 9.4; 2040 13.2; 2050 17];
-RAMP_SCHEDULE.batt  = [2025 5.7; 2030 11.4; 2035 11.4; 2040 14.3; 2050 17.1];
+% ---- THIS RUN: edit here (any field of default_config.m can be set) ----
+cfg.solarRampList   = [200];
+cfg.battRampList    = [200];
+cfg.areaList        = [3000];         % km2
+cfg.budgetList      = [525] * 1e9;    % NIS
+cfg.TEST_CELLS      = [];             % [budget(1e9) area(km2)] rows; [] = full grid
+cfg.OBJECTIVE       = 'emissions';    % 'emissions' | 'cost'
+cfg.ENABLE_NUCLEAR  = false;
+cfg.RE_TARGET_2050  = 1;
+cfg.RUN_TAG         = 'min_E_100%';
+cfg.RUN_DESCRIPTION = '';
 
-% ---- demand path (applied to the hourly profile read from the Excel) ----
-% 'excel'         : the Excel column J as is. BASE CASE - the Excel holds the Noga 2022 path
-%                   (sheet 'חישוב אחוזים', row 18: x1.031 to 2030, x1.037 2031-40, x1.028 2041-50).
-%                   run_model_tests.m checks that the Excel matches this path.
-% 'noga2022'      : rescale in code to the Noga 2022 path (same result as a correct Excel; cross-check)
-% 'noga2026_low'  : 2.71%/yr from the 2023 Excel value (Noga 2026 low, press-reported; sensitivity)
-% 'noga2026_high' : 3.84%/yr from the 2023 Excel value (Noga 2026 high, press-reported; sensitivity)
-DEMAND_PATH   = 'excel';
-DC_FLAT_MW    = 0;       % extra flat load (data centres) in MW; 0 = off
-DC_START_YEAR = 2030;    % first year of the extra flat load
-
-% ---- retirement ----
-% ENABLE_RETIREMENT = false reproduces version 2 (no retirement, annuity to 2050).
-% LEGACY_RETIRE rows: [MW  lastYearInService]; Inf = stays to 2050.
-% Order: 1 Nuclear, 2 Solar, 3 Gas, 4 Coal, 5 Battery. Rows of each source must sum to init_cap.
-ENABLE_RETIREMENT = true;
-LEGACY_RETIRE = { ...
-    zeros(0,2), ...                 % nuclear: none
-    [5900 Inf], ...                 % solar: assumed installed ~2020 -> 30 yr -> beyond 2050
-    [8000 2039; 3700 Inf], ...      % gas: legacy IEC units out from 1.1.2040; IPP units stay
-    [5600 2029], ...                % coal: out from 1.1.2030
-    [369 2042] };                   % battery: installed ~2022 -> 20 yr -> out from 1.1.2043
-
-OBJECTIVE      = 'emissions';    % 'emissions' (current model) | 'cost' (economic minimum)
-
-% ---- tie-breaking cost term (emissions objective only) ----
-% Objective = total emissions [tCO2e] + EPS_COST_TIEBREAK * C(T) [million NIS].
-% Why: once the budget no longer binds, many solutions have the same minimum
-% emissions and the LP picks an arbitrary one (e.g. 77 GW of idle gas that just
-% spends the budget). The small cost term makes the solver choose the cheapest
-% of the minimum-emission solutions, so reported capacities and costs are real.
-% Why 0.01 tCO2e per million NIS:
-%   * The model would give up 1 t of abatement only to save 100 million NIS
-%     (1/0.01), far above any real abatement cost -> emissions are unaffected.
-%   * Upper bound on the change in emissions: 0.01 x ~4e5 million NIS of total
-%     cost = 4,000 t, i.e. < 0.001% of ~670 Mt (~0.8 million NIS at 200 NIS/t).
-%   * Not smaller: barrier converges to ~1e-8 of the objective (~7 t). With
-%     0.01, wasting 50 bn NIS shows up as 500 t, well above that noise; with
-%     1e-4 it would be 5 t, inside the noise, and ties would stay arbitrary.
-% Set to 0 to recover the pure emissions objective (version 3 behaviour).
-EPS_COST_TIEBREAK = 0.01;   % tCO2e per million NIS
-
-% ---- budget feasibility pre-check (emissions objective only) ----
-% For every land cap the model first solves the cost-min problem once (same
-% constraints, no budget) and caches it in the run folder (costmin_cache.mat/.csv).
-% A scenario whose budget is below that minimum cannot be feasible, so it is
-% recorded as INFEASIBLE_BUDGET (with the shortfall) instead of being solved;
-% proving infeasibility directly can take hours (barrier numerical trouble).
-% If the cost-min itself is infeasible, the cap's scenarios are INFEASIBLE_COSTMIN.
-% Works for any inputs/version; nothing is hard-coded. false = solve everything.
-SKIP_INFEASIBLE_BUDGETS = true;
-CARBON_PRICE   = 200;       % NIS/tCO2e inside the cost (0 = direct-cost minimum)
-if strcmp(OBJECTIVE, 'cost')
-    budgetList = 1e13;      % effectively unconstrained (one run per land cap)
-end
-% ---- run registry ----
-CODE_VERSION    = 5;   % bump ONLY when a code/data change alters the results (5 = vintage-based solar land intensity)
-RUN_TAG         = 'min_E_100%';  % optional short tag added to the run folder name
-RUN_DESCRIPTION = '';  % one sentence: what this run is for
-TEST_CELLS      = [];  % moved here from BUILD SCENARIOS
-
-% ---- automation (used only by run_sensitivities.m; leave false for manual runs) ----
-% AUTO_NEW_RUN      : true = no questions, always create a new run folder
-% SENS_DATA_VARIANT : true = the Excel is a deliberate sensitivity variant (switch on);
-%                     registry.m then skips the "input data file changed" question and
-%                     does NOT update the version fingerprint
-AUTO_NEW_RUN      = false;
-SENS_DATA_VARIANT = false;
+% ---- settings as plain variables (the code below still uses them; removed when the run loop moves to run_batch.m) ----
+solarRampList           = cfg.solarRampList;
+battRampList            = cfg.battRampList;
+areaList                = cfg.areaList;
+budgetList              = cfg.budgetList;
+TEST_CELLS              = cfg.TEST_CELLS;
+ENABLE_NUCLEAR          = cfg.ENABLE_NUCLEAR;
+ENABLE_BETA_SWEEP       = cfg.ENABLE_BETA_SWEEP;
+betaList_onEnabled      = cfg.betaList_onEnabled;
+RE_TARGET_2050          = cfg.RE_TARGET_2050;
+RAMP_SCHEDULE           = cfg.RAMP_SCHEDULE;
+DEMAND_PATH             = cfg.DEMAND_PATH;
+DC_FLAT_MW              = cfg.DC_FLAT_MW;
+DC_START_YEAR           = cfg.DC_START_YEAR;
+ENABLE_RETIREMENT       = cfg.ENABLE_RETIREMENT;
+LEGACY_RETIRE           = cfg.LEGACY_RETIRE;
+OBJECTIVE               = cfg.OBJECTIVE;
+EPS_COST_TIEBREAK       = cfg.EPS_COST_TIEBREAK;
+SKIP_INFEASIBLE_BUDGETS = cfg.SKIP_INFEASIBLE_BUDGETS;
+CARBON_PRICE            = cfg.CARBON_PRICE;
+CODE_VERSION            = cfg.CODE_VERSION;
+RUN_TAG                 = cfg.RUN_TAG;
+RUN_DESCRIPTION         = cfg.RUN_DESCRIPTION;
+AUTO_NEW_RUN            = cfg.AUTO_NEW_RUN;
+SENS_DATA_VARIANT       = cfg.SENS_DATA_VARIANT;
 
 % ---- optional per-run overrides (written and deleted by run_sensitivities.m) ----
 % If run_overrides.m exists next to this script, its assignments replace the
@@ -160,9 +106,16 @@ if usedOverrides
             eval(char(ovrLines(iL)));
         end
     end
-    % settings derived from the overridden ones
-    if ENABLE_BETA_SWEEP, betaList = betaList_onEnabled; else, betaList = 0; end
-    if strcmp(OBJECTIVE, 'cost'), budgetList = 1e13; end
+end
+
+% ---- settings derived from the ones above ----
+if ENABLE_BETA_SWEEP
+    betaList = betaList_onEnabled;
+else
+    betaList = 0;                        % baseline: battery gets no credit in C13 (today's behaviour)
+end
+if strcmp(OBJECTIVE, 'cost')
+    budgetList = 1e13;      % effectively unconstrained (one run per land cap)
 end
 % Paths (runsRoot, xlsFile, Gurobi) come only from machine_paths.m - edit them there.
 

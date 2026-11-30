@@ -2,47 +2,45 @@ function run_sensitivities(which, mode)
 % RUN_SENSITIVITIES  Run the sensitivity analyses of the paper (Methods 2.4, spec v2).
 %
 %   run_sensitivities('base', 'dry')  % print what would run (no solving, no files written)
-%   run_sensitivities('base')         % D1, A15, B06, B025, B0 - Excel switches OFF   (33 runs)
+%   run_sensitivities('base')         % D1, A15, A15L, B06, B025, B0 - Excel switches OFF
 %   run_sensitivities('D2')           % data centres - Excel 'Read Me'!B2 = 1           (6 runs)
 %   run_sensitivities('S')            % storage cost x1.5 - Excel 'Read Me'!B3 = 1.5 (4 runs)
 %   run_sensitivities({'D1','B0'})    % any subset of setting ids
 %   run_sensitivities('A15L')         % deployment x2 at 1,500 and 2,000 km2 (added 2.11)   (10 runs)
 %
-% Every setting is run in two phases, each as its own OPT_ONE_SENS run:
+% Settings: runner\sensitivity_settings.m (the list) and runner\sensitivity_cfg.m
+% (default_config + common sensitivity settings + the setting's changes).
+% OPT_ONE_SENS.m and its THIS RUN block are NOT used here.
+%
+% Every setting is run in two phases, each as its own run (run_batch.m):
 %   1) cost   : least-cost run per land cap  -> C* (TotalCost_AllYears)
 %   2) emis   : emission-min with budgets = factor x C* (rounded UP to 0.01 bn NIS),
 %               selected per land cap with TEST_CELLS
 % After each phase yearly_export is run on the new run folder.
 %
-% Settings are passed to OPT_ONE_SENS through run_overrides.m (written here and
-% always deleted afterwards). Progress is logged in <runsRoot>\OPT_ONE_SENS\sens_log.csv;
-% phases already logged as 'done' are skipped, so the function can simply be called
-% again after an interruption. A combined table is written to sens_summary.csv.
+% Progress is logged in <runsRoot>\OPT_ONE_SENS\sens_log.csv; phases already
+% logged as 'done' are skipped, so the function can simply be called again after
+% an interruption. A combined table is written to sens_summary.csv.
 %
-% Before the first automated run: answer the registry question once by hand
-% (the Excel changed since V4 was fingerprinted) - see the notes in the chat.
+% Before the first automated run after a code change: answer the registry
+% question once by hand ("model code changed since V<n> was fingerprinted"),
+% e.g. with one short OPT_ONE_SENS run, so the automated runs are not stopped by it.
 
     if nargin < 1 || isempty(which), which = 'base'; end
     if nargin < 2 || isempty(mode),  mode  = 'run';  end
     dry = strcmpi(mode, 'dry');
 
-    codeDir = fileparts(fileparts(mfilename('fullpath')));   % project root: OPT_ONE_SENS.m and run_overrides.m live there
-    addpath(codeDir);
+    root = fileparts(fileparts(mfilename('fullpath')));   % project root (this file is in runner\)
+    addpath(root);
     setup_paths();
     MP      = machine_paths();
+    addpath(MP.gurobiPath);
     regRoot = fullfile(MP.runsRoot, 'OPT_ONE_SENS');
     logFile = fullfile(regRoot, 'sens_log.csv');
     sumFile = fullfile(regRoot, 'sens_summary.csv');
-    ptrFile = fullfile(regRoot, 'latest', 'pointer.txt');
-    ovrFile = fullfile(codeDir, 'run_overrides.m');
+    entry0  = struct('scriptFile', [mfilename('fullpath') '.m'], 'changes', {{}});
 
-    if isfile(ovrFile)
-        error(['run_overrides.m already exists in %s (left from an interrupted run?). ' ...
-               'Check it and delete it before continuing.'], codeDir);
-    end
-
-    S = settings_table();
-    S = select_settings(S, which);
+    S = select_settings(sensitivity_settings(), which);
     fprintf('\n===== run_sensitivities (%s, %s) : %d settings =====\n', ...
         strjoin(cellstr(string(which)), ','), mode, numel(S));
 
@@ -66,17 +64,12 @@ function run_sensitivities(which, mode)
         fprintf('\n----- %s : %s -----\n', s.id, s.desc);
 
         % ===== phase 1: least cost =====
-        costLines = [common_lines(s), { ...
-            'OBJECTIVE = ''cost'';', ...
-            sprintf('areaList = %s;', mat2str(s.areas)), ...
-            'TEST_CELLS = [];', ...
-            sprintf('RUN_TAG = ''sens_%s_cost'';', s.id), ...
-            sprintf('RUN_DESCRIPTION = ''Sensitivity %s (%s): least cost per land cap'';', s.id, s.desc)}];
+        [cfgC, chgC] = sensitivity_cfg(s, 'cost');
         costDir = logged_dir(L, s.id, 'cost');
         if dry
-            print_lines('cost phase overrides', costLines);
+            fprintf('cost phase settings:\n%s\n', indent(changes_text(chgC)));
         elseif isempty(costDir)
-            costDir = run_phase(costLines, codeDir, ovrFile, ptrFile, logFile, s.id, 'cost');
+            costDir = run_phase(cfgC, chgC, MP, entry0, logFile, s.id, 'cost');
             L = read_log(logFile);
         else
             fprintf('cost phase already done: %s\n', costDir);
@@ -110,15 +103,8 @@ function run_sensitivities(which, mode)
             warning('Nothing to run in the emis phase of %s.', s.id);
             continue
         end
-        emisLines = [common_lines(s), { ...
-            'OBJECTIVE = ''emissions'';', ...
-            sprintf('areaList = %s;', mat2str(s.areas)), ...
-            sprintf('budgetList = %s;', mat2str(unique(B), 15)), ...
-            sprintf('TEST_CELLS = %s;', mat2str(TC, 15)), ...
-            'SKIP_INFEASIBLE_BUDGETS = false;   % budgets are >= C* by construction', ...
-            sprintf('RUN_TAG = ''sens_%s_emis'';', s.id), ...
-            sprintf('RUN_DESCRIPTION = ''Sensitivity %s (%s): emission-min at %s x least cost'';', s.id, s.desc, mat2str(s.factors))}];
-        emisDir = run_phase(emisLines, codeDir, ovrFile, ptrFile, logFile, s.id, 'emis');
+        [cfgE, chgE] = sensitivity_cfg(s, 'emis', B, TC);
+        emisDir = run_phase(cfgE, chgE, MP, entry0, logFile, s.id, 'emis');
         L = read_log(logFile);
 
         append_summary(sumFile, s, costDir, emisDir, s.factors);
@@ -126,31 +112,7 @@ function run_sensitivities(which, mode)
     fprintf('\n===== run_sensitivities finished =====\nLog: %s\nSummary: %s\n', logFile, sumFile);
 end
 
-%% ===================== settings (Methods 2.4, spec v2) =====================
-function S = settings_table()
-    S = struct('id', {}, 'desc', {}, 'excel', {}, 'areas', {}, 'factors', {}, 'lines', {});
-    S(end+1) = mk('D1',   'high demand (Noga 2026 high, 3.84%/yr)', 'base', [400 600 1000], 1.05, ...
-                  {'DEMAND_PATH = ''noga2026_high'';'});
-    S(end+1) = mk('D2',   'data centres 2 GW 2027 -> 3 GW 2030 -> 4.2 GW 2050 (Excel)', 'DC', [400 600 1000], 1.05, {});
-    S(end+1) = mk('A15',  'deployment rate 2x Table 2', 'base', [400 600 1000], [1.025 1.05 1.10 1.20], ...
-                  {'RAMP_SCHEDULE.solar = [2025 4.5; 2030 6.0; 2035 7.5; 2040 10.5; 2050 13.5];', ...
-                   'RAMP_SCHEDULE.batt  = [2025 3.0; 2030 6.0; 2035 6.0; 2040 7.5; 2050 9.0];'});
-    S(end+1) = mk('A15L', 'deployment rate 2x Table 2, land 1,500 (solar-led) and 2,000 km2 (land not binding)', 'base', [1500 2000], [1.025 1.05 1.10 1.20], ...
-                  {'RAMP_SCHEDULE.solar = [2025 4.5; 2030 6.0; 2035 7.5; 2040 10.5; 2050 13.5];', ...
-                   'RAMP_SCHEDULE.batt  = [2025 3.0; 2030 6.0; 2035 6.0; 2040 7.5; 2050 9.0];'});
-    S(end+1) = mk('B06',  'storage capacity credit beta = 0.6',  'base', [400 1000], 1.05, ...
-                  {'ENABLE_BETA_SWEEP = true;', 'betaList_onEnabled = [0.6];'});
-    S(end+1) = mk('B025', 'storage capacity credit beta = 0.25', 'base', [400 1000], 1.05, ...
-                  {'ENABLE_BETA_SWEEP = true;', 'betaList_onEnabled = [0.25];'});
-    S(end+1) = mk('B0',   'storage capacity credit beta = 0',    'base', [400 1000], 1.05, ...
-                  {'ENABLE_BETA_SWEEP = true;', 'betaList_onEnabled = [0];'});
-    S(end+1) = mk('S',    'storage capital cost x1.5 (Excel)', 'S', [400 1000], 1.05, {});
-end
-
-function s = mk(id, desc, excel, areas, factors, lines)
-    s = struct('id', id, 'desc', desc, 'excel', excel, 'areas', areas, 'factors', factors, 'lines', {lines});
-end
-
+%% ===================== settings selection =====================
 function S = select_settings(S, which)
     ids = {S.id};
     if ischar(which) || isstring(which)
@@ -167,44 +129,19 @@ function S = select_settings(S, which)
     S = S(pick);
 end
 
-function c = common_lines(s)
-    % every run: no nuclear, no RE target, beta = 1 unless the setting overrides it,
-    % automated folder creation, data-variant flag for Excel-switch settings
-    c = [{'ENABLE_NUCLEAR = false;', 'RE_TARGET_2050 = 0;', ...
-          'ENABLE_BETA_SWEEP = true;', 'betaList_onEnabled = [1];', ...
-          'AUTO_NEW_RUN = true;', ...
-          sprintf('SENS_DATA_VARIANT = %s;', tf(~strcmp(s.excel, 'base')))}, s.lines];
-end
-
 %% ===================== running one phase =====================
-function outDir = run_phase(lines, codeDir, ovrFile, ptrFile, logFile, id, phase)
-    oldPtr = '';
-    if isfile(ptrFile), oldPtr = strtrim(fileread(ptrFile)); end
-    fid = fopen(ovrFile, 'w', 'n', 'UTF-8');
-    fprintf(fid, '%% run_overrides.m - written by run_sensitivities (%s, %s). Deleted after the run.\n', id, phase);
-    fprintf(fid, '%s\n', lines{:});
-    fclose(fid);
-    cleanup = onCleanup(@() delete_if(ovrFile)); %#ok<NASGU>
+function outDir = run_phase(cfg, changes, MP, entry, logFile, id, phase)
+% One run (run_batch) for one phase, then yearly_export; logged in sens_log.csv.
+    entry.changes = changes;
+    fprintf('%s phase settings:\n%s\n', phase, indent(changes_text(changes)));
     t0 = tic;  status = 'done';  note = '';  outDir = '';
     try
-        % OPT_ONE_SENS starts with "clear": run it in the base workspace so that
-        % the variables of this function are not cleared
-        evalin('base', sprintf('run(''%s'');', strrep(fullfile(codeDir, 'OPT_ONE_SENS.m'), '''', '''''')));
-        newPtr = strtrim(fileread(ptrFile));
-        if strcmp(newPtr, oldPtr)
-            error('The run pointer did not change - no new run folder was created.');
-        end
-        outDir = newPtr;
-        if exist('yearly_export', 'file')
-            yearly_export(outDir);
-        else
-            warning('yearly_export.m not found - yearly_summary.csv not written for %s.', outDir);
-        end
+        outDir = run_batch(cfg, MP, entry);
+        yearly_export(outDir);
     catch ME
         status = 'error';  note = ME.message;
         fprintf(2, '\n[run_sensitivities] %s %s failed: %s\n', id, phase, ME.message);
     end
-    clear cleanup                                   % deletes run_overrides.m
     write_log(logFile, id, phase, status, outDir, toc(t0) / 60, note);
     if strcmp(status, 'error')
         error('Stopped at %s %s (see the log). Fix the cause and call run_sensitivities again; finished phases are skipped.', id, phase);
@@ -297,15 +234,6 @@ function append_summary(sumFile, s, costDir, emisDir, factors)
 end
 
 %% ===================== small helpers =====================
-function print_lines(title, lines)
-    fprintf('%s:\n', title);
-    fprintf('    %s\n', lines{:});
-end
-
-function delete_if(f)
-    if isfile(f), delete(f); end
-end
-
-function s = tf(b)
-    if b, s = 'true'; else, s = 'false'; end
+function t = indent(txt)
+    t = ['    ' strrep(txt, newline, [newline '    '])];
 end

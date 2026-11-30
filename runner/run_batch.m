@@ -1,11 +1,14 @@
 function outDir = run_batch(cfg, MP, entry)
 % RUN_BATCH  Run every scenario of one OPT_ONE_SENS run.
 %   outDir = run_batch(cfg, MP, entry)
-%     cfg   : run settings (default_config.m + the run's changes + derived betaList/budgetList)
+%     cfg   : run settings (default_config.m + the run's changes, then finalize_config.m)
 %     MP    : paths from machine_paths.m (runsRoot, xlsFile, gurobiPath)
 %     entry : struct with
-%               scriptFile  full path of the entry script (OPT_ONE_SENS.m), copied to the run's meta
-%               ovrFile     run_overrides.m path ('' if none was used)
+%               scriptFile  full path of the calling script (OPT_ONE_SENS.m or
+%                           run_sensitivities.m), copied to the run's meta
+%               changes     {name, value; ...} settings changed for this run
+%                           (written to meta\run_changes.txt); {} = none recorded
+%   Every run folder also gets meta\run_cfg.mat with the full cfg.
 %
 %   Steps:
 %     1. run folder: pointer to the last run / choose / new (registry)
@@ -29,8 +32,9 @@ function outDir = run_batch(cfg, MP, entry)
     %% ---------- 1. run folder ----------
     outDir  = select_out_dir(cfg, MP, entry, regRoot);
     dirs    = make_run_dirs(outDir);
-    if ~isempty(entry.ovrFile)
-        copyfile(entry.ovrFile, fullfile(dirs.meta, 'run_overrides_used.m.txt'));   % record of the per-run settings
+    save(fullfile(dirs.meta, 'run_cfg.mat'), 'cfg');               % record: all settings of this run
+    if ~isempty(entry.changes)                                       % record: what differs from the defaults
+        write_text(fullfile(dirs.meta, 'run_changes.txt'), [changes_text(entry.changes) newline]);
     end
     write_text(fullfile(regRoot, 'latest', 'pointer.txt'), sprintf('%s\n', outDir));
     runInfo   = registry('load_run', outDir);   % [] for runs created before the registry

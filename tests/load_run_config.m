@@ -2,7 +2,7 @@ function W = load_run_config(root)
 % LOAD_RUN_CONFIG  Settings and inputs exactly as the next OPT_ONE_SENS run will use them.
 %   W = load_run_config(root)      % root = project folder
 %   Executes the BASIC CONFIG section of OPT_ONE_SENS.m (defaults, THIS RUN block,
-%   run_overrides.m if present, derived settings) and then builds the inputs and
+%   finalize_config) and then builds the inputs and
 %   the common parameters with the same functions as run_batch.m.
 %
 %   W: every field of cfg, plus
@@ -24,9 +24,7 @@ function W = load_run_config(root)
 end
 
 function cfg = config_section(root)
-% Run the BASIC CONFIG section of OPT_ONE_SENS.m from a temporary file placed in
-% the project folder (so its run_overrides.m lookup sees the same folder) and
-% return cfg.
+% Run the BASIC CONFIG section of OPT_ONE_SENS.m from a temporary file and return cfg.
     txt = strrep(fileread(fullfile(root, 'OPT_ONE_SENS.m')), char(13), '');
     a = strfind(txt, '%% ---------- BASIC CONFIG');
     b = strfind(txt, '%% ---------- RUN');

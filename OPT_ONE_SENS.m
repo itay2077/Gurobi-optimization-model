@@ -2,6 +2,7 @@
 %  OPT_ONE_SENS.m  - entry point: settings of ONE run of the OPT ONE model
 %
 %  1. Edit the block "THIS RUN" below (any field of config\default_config.m can be set).
+%     Sensitivity runs do not use this file: see runner\run_sensitivities.m.
 %  2. Run this script. The work is done by runner\run_batch.m:
 %       * builds the scenario grid (ramp x budget x land x beta)
 %       * per scenario: LP with Gurobi (min emissions with cost and land limits,
@@ -57,36 +58,9 @@ cfg.RE_TARGET_2050  = 1;
 cfg.RUN_TAG         = 'min_E_100%';
 cfg.RUN_DESCRIPTION = '';
 
-% ---- optional per-run overrides (written and deleted by run_sensitivities.m) ----
-% If run_overrides.m exists next to this script, its assignments replace the
-% settings above. Each line "NAME = value;" is applied as cfg.NAME = value.
-% The file is printed in full and copied into the run's meta folder.
-ovrFile = fullfile(fileparts(mfilename('fullpath')), 'run_overrides.m');
-usedOverrides = isfile(ovrFile);
-if usedOverrides
-    fprintf('\n*** USING run_overrides.m ***\n');
-    type(ovrFile);
-    % executed line by line from the file text (not with run), so MATLAB never
-    % uses a cached copy of an earlier run_overrides.m
-    ovrLines = strtrim(splitlines(string(fileread(ovrFile))));
-    for iL = 1:numel(ovrLines)
-        if strlength(ovrLines(iL)) > 0 && ~startsWith(ovrLines(iL), '%')
-            eval(['cfg.' char(ovrLines(iL))]);
-        end
-    end
-end
-
-% ---- settings derived from the ones above ----
-if cfg.ENABLE_BETA_SWEEP
-    cfg.betaList = cfg.betaList_onEnabled;
-else
-    cfg.betaList = 0;                    % baseline: battery gets no credit in C13 (today's behaviour)
-end
-if strcmp(cfg.OBJECTIVE, 'cost')
-    cfg.budgetList = 1e13;               % effectively unconstrained (one run per land cap)
-end
+% ---- settings derived from the ones above (betaList, budgetList for 'cost') ----
+cfg = finalize_config(cfg);
 
 %% ---------- RUN ----------
-entry = struct('scriptFile', [mfilename('fullpath') '.m'], 'ovrFile', '');
-if usedOverrides, entry.ovrFile = ovrFile; end
+entry = struct('scriptFile', [mfilename('fullpath') '.m'], 'changes', {{}});
 run_batch(cfg, MP, entry);
